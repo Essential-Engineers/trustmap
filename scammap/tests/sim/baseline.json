@@ -18,12 +18,12 @@
    "expect_known": true
   },
   "real/template_notes/hard": {
-   "known": 90.0,
+   "known": 74.0,
    "leak": 0.0,
    "expect_known": true
   },
   "real/empty_heavy/hard": {
-   "known": 93.7,
+   "known": 80.7,
    "leak": 0.0,
    "expect_known": true
   },
@@ -35,6 +35,11 @@
   "fake/bombing/hard": {
    "known": 5.3,
    "leak": 5.3,
+   "expect_known": false
+  },
+  "fake/bombing_evidence/brief": {
+   "known": 0.0,
+   "leak": 0.0,
    "expect_known": false
   },
   "fake/wifi_accounts/brief": {
@@ -83,12 +88,12 @@
    "expect_known": false
   },
   "fake/pool_reuse/smart": {
-   "known": 26.7,
+   "known": 26.6,
    "leak": 73.0,
    "expect_known": false
   },
   "fake/proxy_reuse/smart": {
-   "known": 95.1,
+   "known": 95.0,
    "leak": 100.0,
    "expect_known": false
   },

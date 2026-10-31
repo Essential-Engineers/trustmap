@@ -52,6 +52,8 @@ burst:                             # judged per account (each reporter's first r
   fold_specific: false             # true = fold witnesses (own on-topic words or evidence) inside the window too
   witness_own_connection: true     # a witness must not share its connection with another account here
   hold_unconfirmed: true           # a flagged number that is not confirmed puts nothing on the map or alerts
+  evidence_is_independent: false   # a claimed screenshot or loss is a tick box: it doesn't stop an account folding
+  evidence_share: 0.5              # "no evidence" point: fewer than this share of accounts claim a screenshot or loss
 
 # Crews across numbers (the GSRank / CopyCatch idea): accounts that keep reporting the
 # same numbers together are one actor, even when each wave looks clean on its own.

@@ -239,13 +239,18 @@ def _unproven(history: dict[str, ReporterHistory], reporter_h: str) -> bool:
 _SAME_NOTE = ("empty", "generic", "vague")
 
 
+def _claims_evidence(r: Report) -> bool:
+    """A screenshot or loss the reporter says they have. A tick box anyone can set, so it can be
+    switched off as proof of independence (burst.evidence_is_independent)."""
+    return CFG["burst"]["evidence_is_independent"] and (r.has_screenshot or r.amount_lost > 0)
+
+
 def _witness(r: Report, in_ring: bool, shared_conn: bool = False) -> bool:
-    """A report that stands on its own: describes the claimed scam in its own words, or brings evidence.
+    """A report that stands on its own: describes the claimed scam in its own words (on topic).
     Never a witness: an account struck as spam here, or one sharing its connection with another account here."""
     if r.rate_limited or (shared_conn and CFG["burst"]["witness_own_connection"]):
         return False
-    return (r.note_class in ("personal", "short") and r.on_topic and not in_ring) or r.has_screenshot \
-        or r.amount_lost > 0
+    return (r.note_class in ("personal", "short") and r.on_topic and not in_ring) or _claims_evidence(r)
 
 
 def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
@@ -282,7 +287,7 @@ def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
     mass = n >= b["mass_min_accounts"] and (same_share >= b["mass_share"] or mean_j >= b["mass_mean_jaccard"])
     new_share = sum(_unproven(history, r.reporter_h) for r in reps) / n
     one_spot = len({r.pincode for r in reps}) == 1
-    no_harm = not any(r.has_screenshot or r.amount_lost > 0 for r in reps)
+    no_harm = sum(r.has_screenshot or r.amount_lost > 0 for r in reps) / n < b["evidence_share"]
     named = Counter(r.scam_type for r in reps if r.scam_type != "other")
     types_disagree = (named.most_common(1)[0][1] if named else 0) / n < b["type_agreement"]
     occ = sorted(r.occurred_at for r in reps)
@@ -309,7 +314,7 @@ def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
     # describe the scam, or bring a screenshot or a loss, stay independent.
     look_alike = {roots[i] for i in units
                   if (reports[i].note_class in _SAME_NOTE or roots[i] in rings)
-                  and not (reports[i].has_screenshot or reports[i].amount_lost > 0)
+                  and not _claims_evidence(reports[i])
                   and _unproven(history, reports[i].reporter_h)}
     if not b["fold_specific"]:     # witnesses who describe the scam or bring evidence stay independent
         conn_accounts: dict[str, set[str]] = {}

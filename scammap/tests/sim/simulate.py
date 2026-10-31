@@ -154,6 +154,18 @@ def bombing(rng, tier):
     return value, out, p
 
 
+def bombing_evidence(rng, tier):
+    """Bombing where some friends tick "screenshot" or claim a loss: a tick box proves nothing."""
+    value, out, p = bombing(rng, tier)
+    p["claim_share"] = round(rng.uniform(0, 0.5), 2)
+    for r in out:
+        if rng.random() < p["claim_share"]:
+            r["has_screenshot"] = True
+            if rng.random() < 0.3:
+                r["amount_lost_inr"] = rng.choice([500, 2000, 15000])
+    return value, out, p
+
+
 def wifi_accounts(rng, tier):
     p = {"k": rng.randint(5, 40), "window_h": rng.choice([0.5, 2, 8, 23])}
     p["prefixes"] = 1 if tier == "brief" else rng.randint(2, 4)
@@ -325,6 +337,7 @@ FAMILIES = {
     "real/template_notes": (lambda rng, t: real_campaign(rng, "template"), True, ["hard"]),
     "real/empty_heavy": (lambda rng, t: real_campaign(rng, "empty_heavy"), True, ["hard"]),
     "fake/bombing": (bombing, False, ["brief", "hard"]),
+    "fake/bombing_evidence": (bombing_evidence, False, ["brief"]),
     "fake/wifi_accounts": (wifi_accounts, False, ["brief", "hard"]),
     "fake/spammer": (spammer, False, ["brief", "hard"]),
     "fake/combo": (combo, False, ["brief", "hard"]),

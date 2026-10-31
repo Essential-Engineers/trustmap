@@ -309,3 +309,11 @@ def test_template_victims_who_describe_the_scam_are_not_merged_as_copies():
     assert res.verdict == KNOWN_SCAM and res.distinct_reporters == 4
     copy = [rep(T0 + i * 9 * H, note=notes[0]) for i in range(4)]          # word-for-word copies still merge
     assert evaluate(copy, {}).distinct_reporters == 1
+
+
+def test_ticking_screenshot_does_not_protect_bombers():
+    # 30 friends, empty notes, one hour; a third tick "screenshot" and some claim a loss
+    friends = [rep(T0 + i * 120, shot=i % 3 == 0, loss=2000 if i % 9 == 0 else 0) for i in range(30)]
+    res = evaluate(friends, {})
+    assert res.burst.flag and res.verdict == SUSPICIOUS and res.distinct_reporters == 1
+    assert not any(res.counted.values())

@@ -127,7 +127,7 @@ This catches 40 friends with 40 different accounts on 40 different connections, 
 | **Sameness:** 65%+ of notes are empty, generic, vague or in a copy-paste ring, or the notes are 40%+ alike on average | 1 (required) |
 | **No track record:** 80%+ of reporters have never had a report confirmed, however many numbers they reported | 1 |
 | **One area:** every report from one pincode | 0.5 |
-| **No evidence:** no screenshots and no money lost | 0.5 |
+| **No evidence:** fewer than half the accounts claim a screenshot or a loss | 0.5 |
 | **Types disagree:** no single named scam type covers half the accounts | 0.5 |
 | **Same moment:** 60%+ claim it happened within 10 minutes of each other | 0.5 |
 
@@ -137,7 +137,8 @@ This catches 40 friends with 40 different accounts on 40 different connections, 
 3. at least **2.5 points**.
 
 **When it is flagged:**
-- The judged accounts fold into **one actor**, except **witnesses**: accounts whose note describes the scam they picked (specific and on topic, see below), or that bring a screenshot or a loss. A witness must not be rate-limited here and must not share its connection with another account on this number.
+- The judged accounts fold into **one actor**, except **witnesses**: accounts whose note describes the scam they picked (specific and on topic, see below). A witness must not be rate-limited here and must not share its connection with another account on this number.
+- **A screenshot or loss is a tick box**, so it proves nothing: it doesn't make a witness and doesn't stop an account folding. It only adds a small weight bonus. The "no evidence" point now means fewer than half the accounts claim any. Before this, 40 friends who ticked "screenshot" 20% of the time reached KNOWN_SCAM 38% of the time.
 - So does every other account on that number with the same profile: a same-style note, no evidence, no track record, whenever it reported.
 - Victims who describe the scam, or bring a screenshot or a loss, stay independent. So genuine reports that arrive after a bombing can still confirm a real scam.
 - The actor's reports are kept off the map, the alerts and the evidence. Its members lose reputation on other numbers.
@@ -145,7 +146,7 @@ This catches 40 friends with 40 different accounts on 40 different connections, 
 
 **On topic:** at submit time we record one bit: does the note mention a word for the scam type the reporter picked (`config/type_words.yaml`)? "A police officer kept me on a video call for 3 hours" is on topic for digital arrest. "Paid the advance on UPI, never delivered", reported as digital arrest, is not. Only the bit is stored. The idea is Steam's "off-topic review bomb".
 
-**Why witnesses:** real victims often leave the note empty, so a real wave can look like a bombing. Before, the whole wave folded and the few victims who described the scam were lost with it (real cases with 60 to 90% empty notes: 70% confirmed). Now they stand on their own (94%).
+**Why witnesses:** real victims often leave the note empty, so a real wave can look like a bombing. Before, the whole wave folded and the few victims who described the scam were lost with it (real cases with 60 to 90% empty notes: 70% confirmed). Now they stand on their own (81%).
 
 **Why sameness is required:** it protects real victims. A real local wave (8 neighbours called by the same scammer within 3 hours) is fast, in one area and full of first-time reporters. But those people write in their own words, so it's never flagged.
 
@@ -408,6 +409,7 @@ It then loads the same world again **without** the tricks and compares. Any aler
 | Family | Tier | Result |
 |---|---|---|
 | Bombing (10 to 60 friends, 9 note styles, up to 7 days) | brief | **0.0% KNOWN**, 0.0% on alerts or map |
+| Bombing where 0 to 50% tick screenshot or loss | brief | **0.0% KNOWN**, 0.0% on alerts or map |
 | Fake accounts on one Wi-Fi | brief | **0.0% KNOWN**, 0.0% on alerts or map |
 | One person reporting 6 to 20 times | brief | **0.0% KNOWN**, 0.0% on alerts or map |
 | All three on one number | brief | **0.0% KNOWN**, 0.0% on alerts or map |
@@ -418,11 +420,11 @@ It then loads the same world again **without** the tricks and compares. Any aler
 | Fake accounts over 2 to 4 networks | hard | 1.7% KNOWN, 3.0% on alerts or map |
 | Two accounts reporting 6 to 20 times | hard | 0.0% KNOWN, 7.3% on alerts or map |
 | All three, hard variants | hard | 13.3% KNOWN, 13.3% on alerts or map |
-| Real, every note from one sentence template | hard | **90.0% KNOWN** |
-| Real, 60 to 90% empty notes | hard | **93.7% KNOWN** |
+| Real, every note from one sentence template | hard | **74.0% KNOWN** |
+| Real, 60 to 90% empty notes | hard | **80.7% KNOWN** |
 | Smart bombing | smart | 100% KNOWN |
-| Pool reuse over several numbers | smart | 26.7% KNOWN (was 99.8% before crews) |
-| Proxy reuse: new accounts per number, same connections | smart | 95.1% KNOWN |
+| Pool reuse over several numbers | smart | 26.6% KNOWN (was 99.8% before crews) |
+| Proxy reuse: new accounts per number, same connections | smart | 95.0% KNOWN |
 | Slow small bombing | smart | 92.0% KNOWN |
 | Slow Wi-Fi accounts | smart | 2.3% KNOWN, 10.3% on alerts or map |
 | Real rotating gang (per number) | smart | **99.7% KNOWN** |
@@ -449,7 +451,7 @@ The smart tier is the bar for the next work. Smart bombing on a single number lo
 ## 10. Known limits
 
 - **A careful attacker can still get through.** They need 3 or more separate connections, unproven accounts, and 3 different, specific, made-up stories. That's the same bar a real scam has to clear; telling them apart would need data the brief doesn't give us. The safety nets: the business can dispute (which holds the number at `SUSPICIOUS`), and verified numbers always win.
-- **Real victims whose notes all come from one sentence template can look copy-pasted.** 90% are confirmed, against 100% for victims writing in their own words.
+- **Real victims whose notes all come from one sentence template can look copy-pasted.** 74% are confirmed, against 100% for victims writing in their own words.
 - **Slow bombing by fewer than 10 people with empty notes,** spread over days and areas, can reach `KNOWN_SCAM`. That's what a small real campaign with empty notes looks like too.
 - **`reporter_id` and `ip_prefix` come from the client.** The rules treat them as hints, not proof. That's why notes, timing, area, scam type and evidence also count.
 

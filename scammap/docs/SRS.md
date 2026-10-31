@@ -270,15 +270,15 @@ W(group)      = max w over its reports          # one person counts once
 | Sameness: ≥ 65% of accounts have an `empty`, `generic` or `vague` note or sit in a ring, **or** mean pairwise Jaccard ≥ 0.4 | +1 (**required**) |
 | No track record: ≥ 80% of reporters have no earlier confirmed report (`n_confirmed = 0`), however many numbers they reported | +1 |
 | One spot: all in a single pincode | +0.5 |
-| No harm: no screenshot or amount lost | +0.5 |
+| No harm: fewer than 50% of accounts claim a screenshot or loss (`burst.evidence_share`) | +0.5 |
 | Types disagree: the most common named scam type covers < 50% of accounts | +0.5 |
 | Same moment: ≥ 60% of `occurred_at` within 10 minutes of the median | +0.5 |
 
 `burst_flag = sameness AND (fast wave OR one spot OR mass) AND points ≥ 2.5`, where `mass` = ≥ 10 accounts **and** (≥ 80% same-style notes **or** mean pairwise Jaccard ≥ 0.6). `mass` catches 40 friends who spread their reports over days and areas. A small spread-out real campaign with empty notes is not flagged.
 
 When `burst_flag` is set, these fold into **one** coordinated actor (W = the max of their weights):
-- the window members, **except witnesses**. A witness is an account whose note is `personal` or `short` **and** on topic for its claimed type (FR-T3b), not in a copy ring, **or** one that brings a screenshot or a loss. It must also not be rate-limited on this case and not share its connection with another account on this case;
-- every other account on the case with the same profile: a same-style note, no screenshot or loss, no track record, whenever it reported. Victims who describe the scam or bring evidence stay independent.
+- the window members, **except witnesses**. A witness is an account whose note is `personal` or `short` **and** on topic for its claimed type (FR-T3b), not in a copy ring. It must also not be rate-limited on this case and not share its connection with another account on this case. A claimed screenshot or loss is a tick box and never makes a witness (`burst.evidence_is_independent: false`);
+- every other account on the case with the same profile: a same-style note and no track record, whenever it reported (a claimed screenshot or loss doesn't change that). Victims who describe the scam stay independent.
 
 The actor's reports become `trusted = false` (excluded from map, alerts and evidence), and each of its reporters gets `n_bad += 1` on other cases. If the case is still not confirmed (FR-T7 thresholds) after the fold, none of its reports reach the map or alerts (`burst.hold_unconfirmed`).
 
