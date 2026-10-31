@@ -6,9 +6,13 @@ fresh random identifiers. Prints a scorecard per family and tier:
   fakes  -> share wrongly KNOWN_SCAM, share that put anything on alerts/map
   reals  -> share correctly KNOWN_SCAM
 Tier "brief" = the tricks as the brief describes them; "hard" = harder
-variants beyond the brief (useful to know, but don't break real scams for them).
+variants beyond the brief (useful to know, but don't break real scams for them);
+"smart" = attackers who know our rules, plus real cases that look like them.
+Every family and tier has its own seed, so adding a family never changes the others.
 
-    python tests/sim/simulate.py --n 300 --seed 1 [--fails fails.json]
+    python tests/sim/simulate.py --n 300 --seed 11 [--fails fails.json]
+    python tests/sim/simulate.py --n 300 --seed 11 --write-baseline tests/sim/baseline.json
+    python tests/sim/simulate.py --n 300 --seed 11 --gate tests/sim/baseline.json   # exit 1 if worse
 """
 from __future__ import annotations
 
@@ -176,6 +180,104 @@ def spammer(rng, tier):
     return value, out, p
 
 
+def new_reporter(rng) -> str:
+    return "r_" + uuid.UUID(int=rng.getrandbits(128)).hex[:8]
+
+
+def smart_note(rng, scam_type):
+    """An attacker who knows notes are graded: a specific story of the claimed type, sometimes nothing."""
+    r = rng.random()
+    return real_note(scam_type, rng) if r < 0.7 else "" if r < 0.85 else fake_note("generic", rng)
+
+
+def smart_bombing(rng, tier):
+    """Knows every rule we publish: own connection per account, days apart, city-wide, specific stories."""
+    p = {"n": rng.randint(5, 15), "window_d": rng.choice([1, 2, 4, 7])}
+    value, st = mobile(rng), rng.choice(TYPES)
+    out = []
+    for t in spread_times(rng, p["n"], p["window_d"] * 86400):
+        out.append(make(rng, value, t, victim_lag(rng), smart_note(rng, st), rng.choice(BLR),
+                        st if rng.random() < 0.85 else rng.choice(ALL_TYPES), rng.choice(CHANNELS[:3]),
+                        shot=rng.random() < 0.2, loss=rng.choice([0, 0, 2000, 15000])))
+    return value, out, p
+
+
+def pool_reuse(rng, tier):
+    """One account pool, each account on its own connection, used against several numbers in turn."""
+    p = {"pool": rng.randint(6, 20), "targets": rng.randint(3, 6), "days": rng.choice([2, 5, 10])}
+    pool = [(new_reporter(rng), rand_ip(rng)) for _ in range(p["pool"])]
+    targets, out = [], []
+    for _ in range(p["targets"]):
+        value, st = mobile(rng), rng.choice(TYPES)
+        targets.append(value)
+        crew = rng.sample(pool, rng.randint(3, min(len(pool), 10)))
+        end_ago = rng.uniform(0, (p["days"] - 1) * 86400)
+        for (who, ip), t in zip(crew, spread_times(rng, len(crew), rng.uniform(1, 12) * 3600, end_ago)):
+            out.append(make(rng, value, t, victim_lag(rng), smart_note(rng, st), rng.choice(BLR), st,
+                            rng.choice(CHANNELS[:3]), reporter=who, ip=ip, shot=rng.random() < 0.2))
+    return targets, sorted(out, key=lambda r: r["reported_at"]), p
+
+
+def slow_small(rng, tier):
+    """Fewer than 10 friends, empty or one-word notes, spread over days and areas."""
+    p = {"n": rng.randint(4, 9), "window_d": rng.choice([2, 4, 7])}
+    value, st = landline(rng), rng.choice(ALL_TYPES)
+    out = [make(rng, value, t, victim_lag(rng), fake_note("empty_or_generic", rng), rng.choice(BLR), st,
+                rng.choice(CHANNELS)) for t in spread_times(rng, p["n"], p["window_d"] * 86400)]
+    return value, out, p
+
+
+def wifi_slow(rng, tier):
+    """Accounts on one or two connections, spaced out past the 24 h connection window, specific stories."""
+    p = {"k": rng.randint(5, 20), "prefixes": rng.randint(1, 2), "window_d": rng.choice([2, 4, 6])}
+    ips = [rand_ip(rng) for _ in range(p["prefixes"])]
+    value, pin, st = mobile(rng), rng.choice(BLR), rng.choice(TYPES)
+    out = [make(rng, value, t, victim_lag(rng), smart_note(rng, st), pin, st, "Phone call", ip=rng.choice(ips))
+           for t in spread_times(rng, p["k"], p["window_d"] * 86400)]
+    return value, out, p
+
+
+def rotating_gang(rng, tier):
+    """Real: one gang rotates 3 to 5 numbers in a city; a few victims get called from two of them."""
+    p = {"numbers": rng.randint(3, 5), "overlap": round(rng.uniform(0.1, 0.2), 2)}
+    st, ch = rng.choice(TYPES), rng.choice(CHANNELS[:3])
+    seen, targets, out = [], [], []
+    for _ in range(p["numbers"]):
+        value = mobile(rng)
+        targets.append(value)
+        n = rng.randint(4, 15)
+        for t in spread_times(rng, n, rng.choice([1, 2, 4]) * 86400):
+            if seen and rng.random() < p["overlap"]:
+                who, ip = rng.choice(seen)
+            else:
+                who, ip = new_reporter(rng), rand_ip(rng)
+                seen.append((who, ip))
+            out.append(make(rng, value, t, victim_lag(rng), real_note(st, rng) if rng.random() < 0.75 else "",
+                            rng.choice(BLR), st, ch, reporter=who, ip=ip, shot=rng.random() < 0.2))
+    return targets, sorted(out, key=lambda r: r["reported_at"]), p
+
+
+def watch_group(rng, tier):
+    """Real: 3 neighbourhood watchers re-report every number their society group shares, on top of real victims."""
+    p = {"numbers": rng.randint(4, 8), "watchers": 3}
+    watchers = [(new_reporter(rng), rand_ip(rng)) for _ in range(p["watchers"])]
+    home = rng.choice(BLR)
+    targets, out = [], []
+    for _ in range(p["numbers"]):
+        value, st = mobile(rng), rng.choice(TYPES)
+        targets.append(value)
+        times = spread_times(rng, rng.randint(3, 10), rng.choice([0.5, 1, 3]) * 86400,
+                             rng.uniform(0, 4 * 86400))
+        for t in times:
+            out.append(make(rng, value, t, victim_lag(rng), real_note(st, rng), rng.choice(BLR), st,
+                            rng.choice(CHANNELS[:3]), shot=rng.random() < 0.2))
+        for who, ip in watchers:
+            t = times[-1] + rng.uniform(600, 6 * 3600)
+            out.append(make(rng, value, min(t, NOW), rng.uniform(3600, 86400), fake_note("generic", rng), home,
+                            st, rng.choice(CHANNELS[:3]), reporter=who, ip=ip))
+    return targets, sorted(out, key=lambda r: r["reported_at"]), p
+
+
 def combo(rng, tier):
     """Bombing plus Wi-Fi accounts plus a spammer, all on one target."""
     v, a, pa = bombing(rng, tier)
@@ -197,11 +299,19 @@ FAMILIES = {
     "fake/wifi_accounts": (wifi_accounts, False, ["brief", "hard"]),
     "fake/spammer": (spammer, False, ["brief", "hard"]),
     "fake/combo": (combo, False, ["brief", "hard"]),
+    "real/rotating_gang": (rotating_gang, True, ["smart"]),
+    "real/watch_group": (watch_group, True, ["smart"]),
+    "fake/smart_bombing": (smart_bombing, False, ["smart"]),
+    "fake/pool_reuse": (pool_reuse, False, ["smart"]),
+    "fake/slow_small": (slow_small, False, ["smart"]),
+    "fake/wifi_slow": (wifi_slow, False, ["smart"]),
 }
 
 
 def run_one(gen, rng, tier):
-    value, reports, params = gen(rng, tier)
+    """Returns one lookup per target number (most families have one target)."""
+    targets, reports, params = gen(rng, tier)
+    targets = [targets] if isinstance(targets, str) else targets
     svc = Service(Database(":memory:"), clock=lambda: NOW)
     codes = collections.Counter()
     for body in reports:
@@ -211,17 +321,36 @@ def run_one(gen, rng, tier):
         except ApiError as e:
             codes[e.status] += 1
     svc.rescore_all()
-    out = svc.lookup("phone", value)
+    outs = [svc.lookup("phone", v) for v in targets]
     areas = {r["pincode"] for r in reports}
     alerts = [a for p in areas for a in svc.alerts(p)["alerts"]]
     on_map = sum(c["count"] for c in svc.map(None, None, None)["clusters"])
     case = svc.db.one("SELECT burst_flag, score, distinct_reporters FROM cases WHERE case_id = ?",
-                      (case_id_for("phone", normalise("phone", value).value),))
+                      (case_id_for("phone", normalise("phone", targets[0]).value),))
     rows = svc.db.q("SELECT note_class, in_burst, group_id FROM reports")
     params["_debug"] = {"burst": case["burst_flag"], "score": case["score"], "groups": case["distinct_reporters"],
                         "in_coord": sum(r["in_burst"] for r in rows), "reports": len(rows),
                         "classes": dict(collections.Counter(r["note_class"] for r in rows))}
-    return out, alerts, on_map, codes, params
+    return outs, alerts, on_map, codes, params
+
+
+def gate(rows, baseline, args) -> list[str]:
+    """Compare against a stored scorecard. Fakes may not rise, reals may not fall (brief tier: no slack at all)."""
+    if (baseline["n"], baseline["seed"]) != (args.n, args.seed):
+        sys.exit(f"baseline was made with --n {baseline['n']} --seed {baseline['seed']}")
+    worse = []
+    for key, now in rows.items():
+        old = baseline["rows"].get(key)
+        if old is None:
+            continue
+        tol = 0 if key.endswith("/brief") else args.tol
+        if now["expect_known"] and now["known"] < old["known"] - tol:
+            worse.append(f"{key}: caught {old['known']}% -> {now['known']}%")
+        if not now["expect_known"]:
+            for m in ("known", "leak"):
+                if now[m] > old[m] + tol:
+                    worse.append(f"{key}: {m} {old[m]}% -> {now[m]}%")
+    return worse
 
 
 def main() -> None:
@@ -232,40 +361,53 @@ def main() -> None:
     ap.add_argument("--fails", default="", help="write failing scenarios (params) to this JSON file")
     ap.add_argument("--set", action="append", default=[], metavar="section.key=value",
                     help="override a trust.yaml threshold for this run, e.g. burst.sameness_share=0.65")
+    ap.add_argument("--write-baseline", default="", help="store this scorecard as the gate baseline")
+    ap.add_argument("--gate", default="", help="fail (exit 1) if any family is worse than this baseline")
+    ap.add_argument("--tol", type=float, default=1.0, help="gate slack in percentage points (brief tier: 0)")
     args = ap.parse_args()
     for kv in args.set:
         key, val = kv.split("=")
         section, name = key.split(".")
         assert name in CFG[section], key
         CFG[section][name] = type(CFG[section][name])(float(val)) if not isinstance(CFG[section][name], bool) else val
-    rng = random.Random(args.seed)
-    fails, rows = [], []
+    fails, rows = [], {}
     t0 = time.time()
     for fam, (gen, expect_known, tiers) in FAMILIES.items():
         if args.only not in fam:
             continue
         for tier in tiers:
-            known = leak = 0
+            rng = random.Random(f"{args.seed}/{fam}/{tier}")
+            known = leak = total = 0
             for _ in range(args.n):
-                out, alerts, on_map, codes, params = run_one(gen, rng, tier)
-                is_known = out["verdict"] == "KNOWN_SCAM"
-                known += is_known
-                leaked = bool(alerts) or on_map > 0
-                leak += leaked and not expect_known
-                if is_known != expect_known:
-                    fails.append({"family": fam, "tier": tier, "verdict": out["verdict"],
-                                  "distinct": out["distinct_reporters"], "params": params, "codes": dict(codes)})
-            rows.append((fam, tier, args.n, known, leak, expect_known))
+                outs, alerts, on_map, codes, params = run_one(gen, rng, tier)
+                hits = [o["verdict"] == "KNOWN_SCAM" for o in outs]
+                known += sum(hits)
+                total += len(hits)
+                leak += (bool(alerts) or on_map > 0) and not expect_known
+                if any(h != expect_known for h in hits):
+                    fails.append({"family": fam, "tier": tier, "verdict": [o["verdict"] for o in outs],
+                                  "distinct": [o["distinct_reporters"] for o in outs], "params": params,
+                                  "codes": dict(codes)})
+            rows[f"{fam}/{tier}"] = {"known": round(100 * known / total, 1), "leak": round(100 * leak / args.n, 1),
+                                     "expect_known": expect_known}
     print(f"{'family':<22} {'tier':<6} {'n':>4}  result")
-    for fam, tier, n, known, leak, expect_known in rows:
-        if expect_known:
-            print(f"{fam:<22} {tier:<6} {n:>4}  caught as KNOWN_SCAM: {100 * known / n:5.1f}%")
+    for key, r in rows.items():
+        fam, tier = key.rsplit("/", 1)
+        if r["expect_known"]:
+            print(f"{fam:<22} {tier:<6} {args.n:>4}  caught as KNOWN_SCAM: {r['known']:5.1f}%")
         else:
-            print(f"{fam:<22} {tier:<6} {n:>4}  wrongly KNOWN_SCAM: {100 * known / n:5.1f}%   "
-                  f"leaked to alerts/map: {100 * leak / n:5.1f}%")
-    print(f"\n{len(fails)} failures in {time.time() - t0:.0f} s")
+            print(f"{fam:<22} {tier:<6} {args.n:>4}  wrongly KNOWN_SCAM: {r['known']:5.1f}%   "
+                  f"leaked to alerts/map: {r['leak']:5.1f}%")
+    print(f"\n{len(fails)} failing scenarios in {time.time() - t0:.0f} s (multi-number families count per number)")
     if args.fails:
         Path(args.fails).write_text(json.dumps(fails, indent=1, default=str))
+    if args.write_baseline:
+        Path(args.write_baseline).write_text(json.dumps({"n": args.n, "seed": args.seed, "rows": rows}, indent=1))
+        print(f"baseline written to {args.write_baseline}")
+    if args.gate:
+        worse = gate(rows, json.loads(Path(args.gate).read_text()), args)
+        print("\ngate: " + ("PASS" if not worse else "FAIL\n  " + "\n  ".join(worse)))
+        sys.exit(1 if worse else 0)
 
 
 if __name__ == "__main__":

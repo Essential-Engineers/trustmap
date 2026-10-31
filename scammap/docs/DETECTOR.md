@@ -331,9 +331,20 @@ Generates hundreds of random variants per family and runs each through the real 
 - some victims on shared mobile-carrier prefixes;
 - screenshots and losses now and then.
 
-**Two tiers:**
+**Three tiers:**
 - **brief:** the tricks as the brief describes them;
 - **hard:** beyond the brief (fabricated stories, accounts over several networks, real notes from one template, mostly empty real notes). It shows where the limits are.
+- **smart:** attackers who know our rules, plus real cases that look like them:
+  - smart bombing: 5 to 15 accounts, each on its own connection, days apart, city-wide, specific stories of the claimed type;
+  - pool reuse: one pool of 6 to 20 accounts used against 3 to 6 numbers in turn;
+  - slow small bombing: 4 to 9 friends, empty or one-word notes, over days;
+  - slow Wi-Fi: accounts on 1 or 2 connections, spaced past the 24 h connection window;
+  - real rotating gang: one gang uses 3 to 5 numbers, and a few victims are called from two of them;
+  - real watch group: 3 neighbours re-report every number their society group shares.
+
+Each family and tier has its own seed, so adding a family never changes the others' numbers.
+
+**Regression gate:** `--gate tests/sim/baseline.json` exits 1 if any fake family rises or any real family falls. The brief tier gets no slack; the others get `--tol` percentage points (default 1). Re-baseline only after an accepted improvement.
 
 ```bash
 cd scammap
@@ -341,6 +352,7 @@ cd scammap
 .venv/bin/python tests/sim/simulate.py --n 120 --seed 4 \
     --set burst.sameness_share=0.6 --fails fails.json                     # try a threshold, keep failures
 .venv/bin/python tests/sim/breakdown.py fails.json fake/bombing -v       # which variants fail
+.venv/bin/python tests/sim/simulate.py --n 300 --seed 11 --gate tests/sim/baseline.json   # about 6 min
 ```
 
 ### World test (`tests/sim/world.py`)
@@ -379,14 +391,23 @@ It then loads the same world again **without** the tricks and compares. Any aler
 | Fake accounts on one Wi-Fi | brief | **0.0% KNOWN**, 0.0% on alerts or map |
 | One person reporting 6 to 20 times | brief | **0.0% KNOWN**, 0.0% on alerts or map |
 | All three on one number | brief | **0.0% KNOWN**, 0.0% on alerts or map |
-| Real campaign | brief | **99.3% KNOWN** |
+| Real campaign | brief | **99.7% KNOWN** |
 | Real local wave | brief | **98.7% KNOWN** |
-| Real, only 3 or 4 victims | brief | **94.0% KNOWN** |
-| Bombing with fabricated stories | hard | 3.3% KNOWN |
-| Fake accounts over 2 to 4 networks | hard | 1.0% KNOWN |
-| All three, hard variants | hard | 3.0% KNOWN |
-| Real, every note from one sentence template | hard | 61.0% KNOWN |
-| Real, 60 to 90% empty notes | hard | 71.7% KNOWN |
+| Real, only 3 or 4 victims | brief | **93.3% KNOWN** |
+| Bombing with fabricated stories | hard | 0.3% KNOWN, 0.7% on alerts or map |
+| Fake accounts over 2 to 4 networks | hard | 1.7% KNOWN, 3.0% on alerts or map |
+| Two accounts reporting 6 to 20 times | hard | 0.0% KNOWN, 7.3% on alerts or map |
+| All three, hard variants | hard | 3.0% KNOWN, 7.0% on alerts or map |
+| Real, every note from one sentence template | hard | 61.7% KNOWN |
+| Real, 60 to 90% empty notes | hard | 70.3% KNOWN |
+| Smart bombing | smart | 100% KNOWN |
+| Pool reuse over several numbers | smart | 99.8% KNOWN |
+| Slow small bombing | smart | 92.0% KNOWN |
+| Slow Wi-Fi accounts | smart | 2.3% KNOWN, 10.3% on alerts or map |
+| Real rotating gang (per number) | smart | **99.9% KNOWN** |
+| Real watch group (per number) | smart | **100% KNOWN** |
+
+The smart tier is the bar for the next work. Smart bombing on a single number looks the same as a real scam from the data we're given. Pool reuse is the one we can catch, because the same accounts turn up together on several numbers.
 
 **World test** (about 2,000 reports in one server, 5 seeds, 2 shuffled):
 - 0 of 30 tricks KNOWN in every run;

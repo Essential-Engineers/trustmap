@@ -1,0 +1,101 @@
+{
+ "n": 300,
+ "seed": 11,
+ "rows": {
+  "real/campaign/brief": {
+   "known": 99.7,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "real/local_wave/brief": {
+   "known": 98.7,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "real/small_3_4/brief": {
+   "known": 93.3,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "real/template_notes/hard": {
+   "known": 61.7,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "real/empty_heavy/hard": {
+   "known": 70.3,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "fake/bombing/brief": {
+   "known": 0.0,
+   "leak": 0.0,
+   "expect_known": false
+  },
+  "fake/bombing/hard": {
+   "known": 0.3,
+   "leak": 0.7,
+   "expect_known": false
+  },
+  "fake/wifi_accounts/brief": {
+   "known": 0.0,
+   "leak": 0.0,
+   "expect_known": false
+  },
+  "fake/wifi_accounts/hard": {
+   "known": 1.7,
+   "leak": 3.0,
+   "expect_known": false
+  },
+  "fake/spammer/brief": {
+   "known": 0.0,
+   "leak": 0.0,
+   "expect_known": false
+  },
+  "fake/spammer/hard": {
+   "known": 0.0,
+   "leak": 7.3,
+   "expect_known": false
+  },
+  "fake/combo/brief": {
+   "known": 0.0,
+   "leak": 0.0,
+   "expect_known": false
+  },
+  "fake/combo/hard": {
+   "known": 3.0,
+   "leak": 7.0,
+   "expect_known": false
+  },
+  "real/rotating_gang/smart": {
+   "known": 99.9,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "real/watch_group/smart": {
+   "known": 100.0,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "fake/smart_bombing/smart": {
+   "known": 100.0,
+   "leak": 100.0,
+   "expect_known": false
+  },
+  "fake/pool_reuse/smart": {
+   "known": 99.8,
+   "leak": 100.0,
+   "expect_known": false
+  },
+  "fake/slow_small/smart": {
+   "known": 92.0,
+   "leak": 100.0,
+   "expect_known": false
+  },
+  "fake/wifi_slow/smart": {
+   "known": 2.3,
+   "leak": 10.3,
+   "expect_known": false
+  }
+ }
+}

@@ -94,15 +94,15 @@ scammap/
 - **Server complete and live:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com (Azure VM, `ssh trustmap`, deploy with `cd scammap && ./deploy/deploy.sh`).
   - All contract endpoints and `/license` are implemented; a 30-day licence is installed (`scammap/licenses/demo-long.json`).
 - **Tests:**
-  - `cd scammap && .venv/bin/pytest -q` (176 passing).
+  - `cd scammap && .venv/bin/pytest -q` (184 passing).
   - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (18/18 pass).
   - Load test: `.venv/bin/python tests/load/load_test.py --base <url> --reset` (5,000 reports, 16 clients). On the VM via Caddy, lookups take about 2 ms; from a laptop, network adds 50 to 300 ms.
-  - Simulator: `.venv/bin/python tests/sim/simulate.py --n 300 --seed 11` and `tests/sim/world.py --seed 21 [--shuffle]`. Scorecard in `PROGRESS.md` section 4a.
+  - Simulator: `.venv/bin/python tests/sim/simulate.py --n 300 --seed 11 --gate tests/sim/baseline.json` (exit 1 if any family is worse) and `tests/sim/world.py --seed 21 [--shuffle]`. Scorecard in `PROGRESS.md` section 4a.
+- **App built and live** (`scammap/app`, React + Vite + Leaflet, en/hi). It's served by the same server and built inside the Docker image. Dev: `cd scammap/app && npm run dev` (proxies the API to :8000).
 - **Next:**
-  1. Mobile web app in `scammap/app` (report screen with icons and Hindi, lookup, map, alerts, dispute, licence-expired screen).
-  2. README.
-  3. Demo video.
-  4. 5-minute licence at demo time.
-  5. Android APK (Capacitor) last.
+  1. Detector hardening beyond the brief (`PROGRESS.md` backlog).
+  2. Real-phone timing and a Hindi review.
+  3. Android APK (Capacitor) last.
+  4. Licence demo rehearsal, video, the 5-minute licence at demo time.
 - Open questions awaiting organiser answers: PRD section 11.
 - Team notes: `PROGRESS.md` (gitignored).
