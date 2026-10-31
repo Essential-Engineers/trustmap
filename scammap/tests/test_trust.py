@@ -1,0 +1,133 @@
+"""Trust rules against the brief's tricks and real-scam patterns (pure functions, no DB)."""
+import random
+import uuid
+
+from trustmap.trust import (KNOWN_SCAM, SUSPICIOUS, VERIFIED, Report, ReporterHistory,
+                            evaluate, note_fingerprint)
+
+T0 = 1_793_400_000.0
+H = 3600
+
+PERSONAL = [
+    "Video call from a man in police uniform saying a parcel with drugs was in my name, asked to pay to avoid arrest",
+    "Mujhe call aaya ki mera Aadhaar money laundering case me hai, CBI officer bol ke paise maange",
+    "Caller claimed to be from customs, said my courier from Dubai is held and I must pay a fine on UPI",
+    "पुलिस वाला बनकर वीडियो कॉल किया और बोला कि आप डिजिटल अरेस्ट में हैं, पैसे ट्रांसफर करो",
+    "They kept me on skype for two hours and threatened my family, I almost transferred money",
+    "Got a WhatsApp call, fake inspector showed an FIR copy and demanded 50000 rupees",
+    "The person said my SIM will be blocked in two hours unless I verify with a payment",
+    "Someone pretending to be from the narcotics bureau called my father and scared him badly",
+    "Fake ED officer said there is an arrest warrant against me and asked for a security deposit",
+    "Bahut der tak video call pe rakha, bola ghar se bahar mat jana, account details maange",
+]
+
+
+def rid():
+    return uuid.uuid4().hex
+
+
+def rep(t, reporter=None, conn=None, note="", pincode="560102", shot=False, loss=0):
+    cls, sh = note_fingerprint(note)
+    return Report(report_id=rid(), reported_at=t, occurred_at=t - 600, reporter_h=reporter or rid(),
+                  conn_h=conn or rid(), pincode=pincode, scam_type="digital-arrest", channel="Phone call",
+                  note_class=cls, shingles=sh, has_screenshot=shot, amount_lost=loss)
+
+
+def test_one_person_six_times_is_one():
+    who, conn = rid(), rid()
+    reports = [rep(T0 + i * 600, who, conn, "same guy calling again") for i in range(6)]
+    res = evaluate(reports, {})
+    assert res.verdict == SUSPICIOUS and res.distinct_reporters == 1
+
+
+def test_22_accounts_one_wifi_is_one():
+    conn = rid()
+    reports = [rep(T0 + i * 120, conn=conn, note=random.choice(PERSONAL)) for i in range(22)]
+    res = evaluate(reports, {})
+    assert res.verdict == SUSPICIOUS and res.distinct_reporters == 1
+
+
+def test_40_friends_empty_notes_burst():
+    reports = [rep(T0 + i * 150) for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.verdict != KNOWN_SCAM and res.burst.flag and res.distinct_reporters == 1
+    assert not any(res.counted.values())
+
+
+def test_40_friends_copy_paste_note():
+    note = "This bakery number is a scam, they took my money, do not trust them at all"
+    reports = [rep(T0 + i * 150, note=note) for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.verdict != KNOWN_SCAM and res.distinct_reporters == 1
+
+
+def test_40_friends_lightly_edited_template_over_a_day_one_area():
+    base = "this bakery number is fake and a scam do not trust them"
+    reports = [rep(T0 + i * 1800, note=f"{base} {'please' * (i % 3)} {'!' * i}") for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.verdict != KNOWN_SCAM
+
+
+def test_40_friends_generic_words_mixed_connections():
+    words = ["scam", "fraud", "fake", "scam call", "fraud hai", "beware"]
+    reports = [rep(T0 + i * 100, note=random.choice(words)) for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.verdict != KNOWN_SCAM and res.burst.flag
+
+
+def test_real_campaign_many_areas_own_words():
+    areas = ["560102", "560038", "560034", "400050", "110016"]
+    reports = [rep(T0 + i * 7 * H, note=PERSONAL[i], pincode=areas[i % 5]) for i in range(8)]
+    res = evaluate(reports, {})
+    assert res.verdict == KNOWN_SCAM and res.distinct_reporters == 8
+
+
+def test_real_local_wave_own_words_one_area_fast():
+    reports = [rep(T0 + i * 900, note=PERSONAL[i]) for i in range(8)]
+    res = evaluate(reports, {})
+    assert res.verdict == KNOWN_SCAM and not res.burst.flag
+
+
+def test_three_strangers_own_words_is_known():
+    reports = [rep(T0 + i * 3 * H, note=PERSONAL[i]) for i in range(3)]
+    assert evaluate(reports, {}).verdict == KNOWN_SCAM
+
+
+def test_two_strangers_is_suspicious():
+    reports = [rep(T0 + i * 3 * H, note=PERSONAL[i]) for i in range(2)]
+    assert evaluate(reports, {}).verdict == SUSPICIOUS
+
+
+def test_real_campaign_empty_notes_spread_out():
+    areas = ["560102", "560038", "560034", "400050", "110016", "500081", "600020"]
+    reports = [rep(T0 + i * 10 * H, pincode=areas[i]) for i in range(7)]
+    assert evaluate(reports, {}).verdict == KNOWN_SCAM
+
+
+def test_verified_always_wins():
+    reports = [rep(T0 + i * 3 * H, note=PERSONAL[i]) for i in range(10)]
+    res = evaluate(reports, {}, verified=True)
+    assert res.verdict == VERIFIED and not any(res.counted.values())
+
+
+def test_challenge_blocks_known():
+    reports = [rep(T0 + i * 3 * H, note=PERSONAL[i]) for i in range(6)]
+    assert evaluate(reports, {}, challenged=True).verdict == SUSPICIOUS
+
+
+def test_bombing_then_genuine_reports_can_still_confirm():
+    bomb = [rep(T0 + i * 100) for i in range(30)]
+    genuine = [rep(T0 + 2 * 86400 + i * 5 * H, note=PERSONAL[i], pincode="400050") for i in range(3)]
+    res = evaluate(bomb + genuine, {})
+    assert res.burst.flag and res.verdict == KNOWN_SCAM and res.distinct_reporters == 4
+
+
+def test_bad_history_lowers_weight():
+    reports = [rep(T0 + i * 3 * H, note=PERSONAL[i]) for i in range(3)]
+    hist = {r.reporter_h: ReporterHistory(n_bad=2, other_cases=3) for r in reports}
+    assert evaluate(reports, hist).verdict == SUSPICIOUS
+
+
+def test_note_is_not_needed_after_fingerprint():
+    cls, sh = note_fingerprint("Video call from fake police officer demanding money")
+    assert cls == "personal" and sh and all(isinstance(x, int) for x in sh)

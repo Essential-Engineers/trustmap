@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate automatically for $DOMAIN.
+# No "log" directive on purpose: access logs would contain query strings (NFR-PR1).
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:8000
+}

@@ -1,0 +1,44 @@
+# Trust rule thresholds (SRS section 5). Explained in the README.
+rate_limits:
+  same_reporter_same_identifier_per_24h: 2   # 2nd is merged, 3rd+ gets 429
+  same_reporter_any_identifier_per_hour: 20
+  same_connection_per_hour: 60
+
+grouping:
+  same_connection_window_h: 24     # same ip_prefix within this window = one person
+  copy_paste_jaccard: 0.7          # near-identical notes = one voice
+
+note_quality:                      # multiplier q
+  empty: 0.6
+  generic: 0.7
+  short: 0.85                      # 12 to 29 characters after cleaning
+  personal: 1.0                    # 30+ characters
+  short_min_chars: 12
+  personal_min_chars: 30
+
+reputation:
+  new: 0.5
+  per_confirmed: 0.25              # earlier report on a case later confirmed by others
+  per_bad: 0.25                    # joined a coordinated burst, or reported a verified business
+  min: 0.1
+  max: 1.0
+
+evidence_bonus:
+  screenshot: 0.05
+  amount_lost: 0.05
+
+burst:
+  min_groups: 5
+  window_h: 2
+  window_share: 0.6                # share of groups arriving inside one window
+  sameness_empty_generic_share: 0.5
+  sameness_mean_jaccard: 0.4
+  new_faces_share: 0.8
+  min_points: 2.5
+
+known_scam:
+  min_groups: 3
+  min_connections: 3
+  min_score: 1.5
+
+evidence_items: 10
