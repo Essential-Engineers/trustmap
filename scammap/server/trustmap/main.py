@@ -13,10 +13,12 @@ import os
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .db import Database
 from .license import PUBLIC_KEY_B64, InvalidLicense, LicenseManager
@@ -26,10 +28,12 @@ log = logging.getLogger("trustmap")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 LICENSE_EXEMPT = {"/health", "/license"}
+WEB_DIR = os.environ.get("WEB_DIR", str(Path(__file__).resolve().parents[2] / "app" / "dist"))
 
 
 def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
-               clock=time.time, background: bool = True, admin_key: str | None = None) -> FastAPI:
+               clock=time.time, background: bool = True, admin_key: str | None = None,
+               web_dir: str | None = WEB_DIR) -> FastAPI:
     db = Database(db_path or os.environ.get("DB_PATH", "trustmap.db"))
     admin_key = admin_key if admin_key is not None else os.environ.get("ADMIN_KEY", "")
     service = Service(db, clock=clock)
@@ -59,10 +63,19 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
     async def api_error(_req, exc: ApiError):
         return JSONResponse({"error": exc.code}, status_code=exc.status)
 
+    web = Path(web_dir) if web_dir and Path(web_dir, "index.html").is_file() else None
+    web_files = {"/" + f.name for f in web.iterdir() if f.is_file()} if web else set()
+
+    def is_app_file(request: Request) -> bool:
+        """The app's own files load even when the licence has expired, so it can show the expired screen."""
+        path = request.url.path
+        return web is not None and request.method in ("GET", "HEAD") and (
+            path == "/" or path.startswith("/assets/") or path in web_files)
+
     @app.middleware("http")
     async def license_gate(request: Request, call_next):
         if request.method != "OPTIONS" and request.url.path not in LICENSE_EXEMPT \
-                and not licenses.is_valid():
+                and not is_app_file(request) and not licenses.is_valid():
             return JSONResponse({"error": "LICENSE_EXPIRED"}, status_code=403)
         return await call_next(request)
 
@@ -88,9 +101,18 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
     def health():
         return {"ok": True}
 
+    def client_ip(request: Request) -> str | None:
+        """Behind Caddy the last X-Forwarded-For entry is the address Caddy saw; never logged."""
+        fwd = request.headers.get("x-forwarded-for")
+        return fwd.split(",")[-1].strip() if fwd else (request.client.host if request.client else None)
+
     @app.post("/reports", status_code=201)
     async def reports(request: Request):
-        return service.submit_report(await json_body(request))
+        return service.submit_report(await json_body(request), client_ip(request))
+
+    @app.get("/areas")
+    def areas():
+        return service.area_list()
 
     @app.get("/lookup")
     def lookup(type: str | None = None, value: str | None = None):
@@ -142,6 +164,8 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
             return JSONResponse({"error": "INVALID_LICENSE"}, status_code=400)
         return licenses.status()
 
+    if web is not None:          # mounted last, so every API route above wins
+        app.mount("/", StaticFiles(directory=web, html=True), name="web")
     return app
 
 

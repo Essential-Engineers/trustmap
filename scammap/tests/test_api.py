@@ -405,3 +405,42 @@ def test_dispute_on_unreported_number_and_reset(client, clock):
     assert [w["code"] for w in out["why"]] == ["NO_REPORTS", "UNDER_REVIEW"]
     client.post("/admin/reset")
     assert "dispute" not in lookup(client, num) and dispute(client, num).status_code == 201
+
+
+# --- our own app ----------------------------------------------------------------
+
+def test_app_report_without_ip_prefix_uses_connection(client, clock):
+    num = rand_mobile()
+    for i in range(3):
+        body = report(clock, num, minutes_ago=30 - i, note=PERSONAL[i])
+        del body["ip_prefix"]
+        r = client.post("/reports", json=body, headers={"X-Forwarded-For": "1.2.3.4, 49.207.12.77"})
+        assert r.status_code == 201
+    assert lookup(client, num)["distinct_reporters"] == 1          # same connection within 24 h
+
+
+def test_connection_prefix():
+    from trustmap.service import connection_prefix
+    assert connection_prefix("49.207.12.77") == "49.207.12"
+    assert connection_prefix("::ffff:49.207.12.77") == "49.207.12"
+    assert connection_prefix("2401:4900:1c2a:abcd::1") == "2401:4900:1c2a"
+    assert connection_prefix("garbage") is None
+
+
+def test_areas_endpoint(client):
+    areas = client.get("/areas").json()["areas"]
+    assert len(areas) == 25 and {"pincode", "locality", "city", "lat", "lng"} <= set(areas[0])
+
+
+def test_app_files_load_when_licence_expired(tmp_path, clock):
+    from fastapi.testclient import TestClient
+    from conftest import PUB
+    from trustmap.main import create_app
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<html>app</html>")
+    (web / "assets" / "app.js").write_text("1")
+    c = TestClient(create_app(str(tmp_path / "w.db"), PUB, clock=clock, background=False, web_dir=str(web)))
+    assert c.get("/").text == "<html>app</html>" and c.get("/assets/app.js").status_code == 200
+    assert c.get("/lookup", params={"type": "phone", "value": "1930"}).json() == {"error": "LICENSE_EXPIRED"}
+    assert c.get("/areas").status_code == 403

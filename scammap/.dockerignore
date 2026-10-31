@@ -4,7 +4,8 @@
 .pytest_cache/
 tests/
 docs/
-app/
+app/node_modules/
+app/dist/
 *.db
 *.key
 .env

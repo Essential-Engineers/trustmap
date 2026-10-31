@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import math
@@ -92,6 +93,20 @@ def parse_time(value, field: str) -> float:
     return t.timestamp()
 
 
+def connection_prefix(ip: str | None) -> str | None:
+    """The network part of the caller's address (IPv4 /24, IPv6 /48), for reports from our own app,
+    which cannot know it. Same form as the brief's ip_prefix; stored only as a hash, never logged."""
+    try:
+        addr = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return None
+    if addr.version == 6 and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    if addr.version == 4:
+        return ".".join(str(addr).split(".")[:3])
+    return ":".join(addr.exploded.split(":")[:3])
+
+
 def _str(body: dict, field: str, required: bool = True, max_len: int = 256) -> str | None:
     v = body.get(field)
     if v is None or (isinstance(v, str) and not v.strip()):
@@ -160,9 +175,11 @@ class Service:
         return cid
 
     # ------------------------------------------------------------ POST /reports
-    def submit_report(self, body) -> dict:
+    def submit_report(self, body, client_ip: str | None = None) -> dict:
         if not isinstance(body, dict):
             raise ApiError(400, "INVALID_JSON")
+        if not body.get("ip_prefix") and connection_prefix(client_ip):   # report from our app
+            body = {**body, "ip_prefix": connection_prefix(client_ip)}
         report_id = _str(body, "report_id", max_len=64)
         prior = self.db.one("SELECT response FROM reports WHERE report_id = ?", (report_id,))
         if prior:
@@ -301,6 +318,10 @@ class Service:
                 if conn.execute("SELECT 1 FROM cases WHERE case_id = ?", (cid,)).fetchone():
                     self._evaluate(conn, cid)
         return len(ids)
+
+    def area_list(self) -> dict:
+        return {"areas": [{k: a[k] for k in ("pincode", "locality", "city", "lat", "lng")}
+                          for a in sorted(self.areas.values(), key=lambda a: (a["city"], a["locality"]))]}
 
     # ------------------------------------------------------------- GET /lookup
     def lookup(self, id_type, value) -> dict:
