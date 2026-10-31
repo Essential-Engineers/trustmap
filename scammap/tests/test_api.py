@@ -302,6 +302,8 @@ def test_crew_reusing_accounts_on_a_second_number_folds_both(client, clock):
     crew = [(f"r_crew_{uuid.uuid4().hex[:6]}", f"10.{i}.{random.randint(0, 255)}") for i in range(4)]
     areas = ["560102", "400050", "110016", "500081"]
     first, second = rand_mobile(), rand_mobile()
+    for i in range(40):                    # other people on the server, so 4 shared accounts beat chance
+        client.post("/reports", json=report(clock, rand_mobile(), minutes_ago=5000 - i * 60, note=PERSONAL[i % 8]))
     for i, (who, ip) in enumerate(crew):
         client.post("/reports", json=report(clock, first, minutes_ago=3000 - i * 200, reporter=who, ip=ip,
                                             note=PERSONAL[i], pincode=areas[i]))

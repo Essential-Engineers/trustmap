@@ -274,16 +274,17 @@ class Service:
                 hist[row["reporter_h"]] = trust.ReporterHistory(row["n_conf"], row["n_bad"], row["other_cases"])
         return hist
 
-    def _elsewhere(self, conn, cid: str, reporter_hs: set[str]) -> dict[str, set[str]]:
-        """For each other case, which of these reporters reported it too."""
-        out: dict[str, set[str]] = {}
+    def _elsewhere(self, conn, cid: str, reporter_hs: set[str]) -> dict[str, dict[str, float]]:
+        """For each other case, which of these reporters reported it too, and when they first did."""
+        out: dict[str, dict[str, float]] = {}
         hs = list(reporter_hs)
         for i in range(0, len(hs), 500):
             chunk = hs[i:i + 500]
-            rows = conn.execute(f"SELECT DISTINCT case_id, reporter_h FROM reports WHERE case_id != ? "
-                                f"AND reporter_h IN ({','.join('?' * len(chunk))})", [cid, *chunk]).fetchall()
+            rows = conn.execute(f"SELECT case_id, reporter_h, MIN(reported_at) AS t FROM reports WHERE case_id != ? "
+                                f"AND reporter_h IN ({','.join('?' * len(chunk))}) GROUP BY case_id, reporter_h",
+                                [cid, *chunk]).fetchall()
             for row in rows:
-                out.setdefault(row["case_id"], set()).add(row["reporter_h"])
+                out.setdefault(row["case_id"], {})[row["reporter_h"]] = row["t"]
         return out
 
     def _evaluate(self, conn, cid: str) -> set[str]:
@@ -302,15 +303,25 @@ class Service:
         verified = dispute == "approved" or conn.execute(
             "SELECT 1 FROM verified WHERE type = ? AND value = ?", (case["type"], case["value"])).fetchone() is not None
         challenged = dispute == "under_review"
-        own = {r.reporter_h for r in reports}
-        elsewhere = self._elsewhere(conn, cid, own)
-        crew = trust.find_crew(own, elsewhere)
-        res = trust.evaluate(reports, self._history(conn, cid, list(own)),
-                             verified=verified, challenged=challenged, crew=crew)
+        own: dict[str, float] = {}
+        for r in reports:
+            own[r.reporter_h] = min(own.get(r.reporter_h, r.reported_at), r.reported_at)
+        history = self._history(conn, cid, list(own))
+        elsewhere = self._elsewhere(conn, cid, set(own))
+        crew: set[str] = set()
+        candidates = trust.crew_candidates(own, elsewhere) if CFG["lockstep"]["enabled"] else []
+        if candidates:                     # rare: only then count case sizes and all reporters
+            marks = ",".join("?" * len(candidates))
+            sizes = {row[0]: row[1] for row in conn.execute(
+                f"SELECT case_id, COUNT(DISTINCT reporter_h) FROM reports WHERE case_id IN ({marks}) GROUP BY case_id",
+                candidates)}
+            total = conn.execute("SELECT COUNT(*) FROM reports").fetchone()[0]
+            crew = trust.find_crew(own, elsewhere, sizes, {a: h.other_cases for a, h in history.items()}, total)
+        res = trust.evaluate(reports, history, verified=verified, challenged=challenged, crew=crew)
         for r in reports:
             conn.execute("UPDATE reports SET group_id = ?, weight = ?, counted = ?, in_burst = ? WHERE report_id = ?",
                          (res.group_of[r.report_id], res.weights[r.report_id], int(res.counted[r.report_id]),
-                          int(res.in_burst[r.report_id]), r.report_id))
+                          2 if res.crew_only.get(r.report_id) else int(res.in_burst[r.report_id]), r.report_id))
         now = self.clock()
         known_at = case["known_at"]
         if res.verdict == trust.KNOWN_SCAM and known_at is None:
@@ -328,7 +339,7 @@ class Service:
             (res.verdict, res.distinct_reporters, len(reports), res.score, int(res.burst.flag), res.scam_type,
              min((r.occurred_at for r in reports), default=None), max((r.occurred_at for r in reports), default=None),
              known_at, now, json.dumps(explain), cid))
-        return {other for other, hs in elsewhere.items() if hs & crew}
+        return {other for other, hs in elsewhere.items() if crew.intersection(hs)}
 
     def rescore_all(self) -> int:
         """Background pass: reputation changes on one case can change another's verdict."""

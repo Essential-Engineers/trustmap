@@ -51,8 +51,12 @@ burst:                             # judged per account (each reporter's first r
 # Crews across numbers (the GSRank / CopyCatch idea): accounts that keep reporting the
 # same numbers together are one actor, even when each wave looks clean on its own.
 lockstep:
+  enabled: true                  # one-line off switch (e.g. if the test tool reuses a small pool of people)
   min_together: 3                # accounts from this number that also reported another number together
   min_other_numbers: 1           # ... on at least this many other numbers (independent victims rarely do)
+  window_h: 12                   # ... and reported each of the two numbers within this many hours of each other
+  min_lift: 3                    # ... and at least this many times the overlap chance would give
+                                 #     (from how many numbers each account reports; see trust.find_crew)
 
 known_scam:
   min_groups: 3

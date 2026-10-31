@@ -234,9 +234,31 @@ def test_note_is_not_needed_after_fingerprint():
 
 def test_crew_needs_three_accounts_together_elsewhere():
     a, b, c, d = rid(), rid(), rid(), rid()
-    assert find_crew({a, b, c, d}, {"other": {a, b, c}}) == {a, b, c}
-    assert find_crew({a, b, c, d}, {"x": {a, b}, "y": {b, c}, "z": {c, d}}) == set()   # pairs are normal
-    assert find_crew({a, b, c}, {}) == set()
+    here = {a: T0, b: T0 + H, c: T0 + 2 * H, d: T0 + 3 * H}
+    assert find_crew(here, {"other": {a: T0 - 9 * 24 * H, b: T0 - 9 * 24 * H + H, c: T0 - 9 * 24 * H + 3 * H}}) == {a, b, c}
+    assert find_crew(here, {"x": {a: T0, b: T0}, "y": {b: T0, c: T0}, "z": {c: T0, d: T0}}) == set()  # pairs are normal
+    assert find_crew(here, {}) == set()
+
+
+def test_crew_needs_lockstep_in_time_on_both_numbers():
+    a, b, c = rid(), rid(), rid()
+    spread = {a: T0, b: T0 + 30 * H, c: T0 + 70 * H}                 # days apart here: chance overlap
+    tight = {a: T0 - 50 * H, b: T0 - 49 * H, c: T0 - 47 * H}
+    assert find_crew(spread, {"other": tight}) == set()
+    assert find_crew({a: T0, b: T0 + H, c: T0 + 2 * H}, {"other": {a: 0, b: 30 * H, c: 70 * H}}) == set()
+    assert find_crew({a: T0, b: T0 + H, c: T0 + 2 * H}, {"other": tight}) == {a, b, c}
+
+
+def test_crew_must_beat_chance_overlap():
+    a, b, c = rid(), rid(), rid()
+    here = {a: T0, b: T0 + H, c: T0 + 2 * H, **{rid(): T0 for _ in range(27)}}
+    there = {a: T0 - 50 * H, b: T0 - 49 * H, c: T0 - 47 * H}
+    # 30 accounts that each report a dozen numbers (a tester's pool): 3 shared with a 30-account number is chance
+    busy = {x: 12 for x in here}
+    assert find_crew(here, {"d": there}, {"d": 30}, busy, total_reports=1900) == set()
+    # the same 3 accounts with a short history, on a large server: a crew
+    quiet = {x: 1 for x in here}
+    assert find_crew(here, {"d": there}, {"d": 30}, quiet, total_reports=5000) == {a, b, c}
 
 
 def test_crew_folds_into_one_actor_even_with_good_notes():

@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS reports (
     note_class TEXT NOT NULL, note_shingles BLOB,
     group_id INTEGER, weight REAL NOT NULL DEFAULT 0,
     counted INTEGER NOT NULL DEFAULT 0,      -- trusted, one per group: map, alerts, evidence
-    in_burst INTEGER NOT NULL DEFAULT 0,
+    in_burst INTEGER NOT NULL DEFAULT 0,     -- 1 burst or Wi-Fi ring (reputation penalty), 2 crew only (none)
     on_verified INTEGER NOT NULL DEFAULT 0,
     response TEXT NOT NULL
 );

@@ -147,12 +147,16 @@ This catches 40 friends with 40 different accounts on 40 different connections, 
 ### Layer 5b: crews across numbers
 The burst detector looks at one number at a time. A careful attacker can make each wave look clean: each account on its own connection, days apart, specific made-up stories. But they tend to reuse the same accounts on the next number.
 
-**Rule:** if 3 or more accounts on this number also reported another number together, they are a crew. The crew folds into the same coordinated actor as a burst or a Wi-Fi ring, whatever their notes say.
+**Rule:** if 3 or more accounts on this number also reported another number together, within 12 hours of each other on both numbers, they are a crew. The crew folds into the same coordinated actor as a burst or a Wi-Fi ring, whatever their notes say.
+- **No penalty elsewhere:** a crew counts as one voice where it is found, but its accounts keep their reputation on other numbers (`in_burst = 2`). Chance overlaps must not spread a penalty.
+- **Off switch:** `lockstep.enabled` in `trust.yaml`.
+- **And far more than chance:** the overlap must be at least 3 times what chance would give, judged from how many numbers each account reports. A test tool's pool of a few hundred people reports a lot, so its overlaps are expected; a pool of fake accounts reports little but keeps meeting. This is the lift measure from frequent-itemset mining.
+- **Why the time window:** an attacker's pool works one number at a time, in a burst. People who overlap by chance (for example a test tool drawing victims from a pool of a few hundred ids) are spread over days. `tests/sim/pooled.py` checks both: crews alone cost 2 real numbers with a pool of 200 people, and the window alone still cost 23 with a pool of 100.
 - The idea comes from research on fake reviewer groups (GSRank, WWW 2012) and Facebook's lockstep detection (CopyCatch, WWW 2013). See `DETECTOR-RESEARCH.md`.
 - When a crew turns up, its earlier numbers are re-scored at once, so a number that was wrongly KNOWN_SCAM drops back straight away.
 - Pairs stay independent: two people who meet again on a second number is normal (a couple, two colleagues).
 - Real check: a gang rotating 3 to 5 numbers, with some victims called from two of them, still gets every number confirmed. So does a watch group of 3 neighbours who re-report every number their society shares (they fold into one voice, and the real victims still count).
-- Limit: new accounts for every number defeat it. The `proxy_reuse` family in the simulator measures that case.
+- Limits: new accounts for every number defeat it (the `proxy_reuse` family measures that), and so does a pool that spreads each number over more than 12 hours.
 
 ### Layer 6: the verdict
 1. **On the verified list:** `VERIFIED_BUSINESS`, always, however many reports. Those reports don't count anywhere.
@@ -412,8 +416,8 @@ It then loads the same world again **without** the tricks and compares. Any aler
 | Real, every note from one sentence template | hard | 61.7% KNOWN |
 | Real, 60 to 90% empty notes | hard | 70.3% KNOWN |
 | Smart bombing | smart | 100% KNOWN |
-| Pool reuse over several numbers | smart | 21.0% KNOWN (was 99.8% before crews) |
-| Proxy reuse: new accounts per number, same connections | smart | 94.8% KNOWN |
+| Pool reuse over several numbers | smart | 26.6% KNOWN (was 99.8% before crews) |
+| Proxy reuse: new accounts per number, same connections | smart | 94.1% KNOWN |
 | Slow small bombing | smart | 92.0% KNOWN |
 | Slow Wi-Fi accounts | smart | 2.3% KNOWN, 10.3% on alerts or map |
 | Real rotating gang (per number) | smart | **99.7% KNOWN** |

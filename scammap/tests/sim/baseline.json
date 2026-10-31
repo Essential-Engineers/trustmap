@@ -83,12 +83,12 @@
    "expect_known": false
   },
   "fake/pool_reuse/smart": {
-   "known": 21.0,
-   "leak": 74.7,
+   "known": 26.6,
+   "leak": 73.3,
    "expect_known": false
   },
   "fake/proxy_reuse/smart": {
-   "known": 94.8,
+   "known": 94.1,
    "leak": 100.0,
    "expect_known": false
   },

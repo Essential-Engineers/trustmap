@@ -16,7 +16,8 @@ Rule summary (thresholds in config/trust.yaml):
      b. a coordinated burst, judged per account: a fast, one-area or very
         large wave whose notes are mostly empty, generic, vague or copied
         (a copy-paste ring of 3+ accounts counts as copied);
-     c. a crew: 3+ accounts that also reported another number together.
+     c. a crew: 3+ accounts that also reported another number together, within
+        a few hours of each other on both numbers, far more than chance would give.
   6. A reporter who hit the rate limit still counts once but is untrusted.
   7. KNOWN_SCAM needs >= 3 independent groups, >= 3 connections, score >= the
      threshold, and no open challenge. Verified identifiers always win.
@@ -289,20 +290,54 @@ def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
 
 # --- crews across numbers (FR-T6b) ----------------------------------------------
 
-def find_crew(own: set[str], elsewhere: dict[str, set[str]]) -> set[str]:
-    """Accounts on this number that also reported other numbers together.
+def _together(shared: list[str], here: dict[str, float], there: dict[str, float], window: float) -> set[str]:
+    """Largest subset of `shared` that reported inside one window on both numbers."""
+    best: set[str] = set()
+    by_there = sorted(shared, key=there.get)
+    for i, a in enumerate(by_there):
+        cand = [b for b in by_there[i:] if there[b] - there[a] <= window]
+        if len(cand) <= len(best):
+            continue
+        cand.sort(key=here.get)
+        lo = 0
+        for hi in range(len(cand)):
+            while here[cand[hi]] - here[cand[lo]] > window:
+                lo += 1
+            if hi - lo + 1 > len(best):
+                best = set(cand[lo:hi + 1])
+    return best
 
-    `elsewhere` maps each other number to the accounts from `own` that reported it.
-    A number counts when at least `min_together` of them are there; an account is
-    in the crew when it is part of that on `min_other_numbers` or more numbers.
-    Real victims rarely meet again on several numbers; a reused account pool does.
+
+def crew_candidates(own: dict[str, float], elsewhere: dict[str, dict[str, float]]) -> list[str]:
+    """Other numbers that share enough accounts with this one to be worth a closer look."""
+    k = CFG["lockstep"]["min_together"]
+    return [d for d, there in elsewhere.items() if sum(a in own for a in there) >= k]
+
+
+def find_crew(own: dict[str, float], elsewhere: dict[str, dict[str, float]],
+              sizes: dict[str, int] | None = None, activity: dict[str, int] | None = None,
+              total_reports: int = 0) -> set[str]:
+    """Accounts on this number that also reported other numbers together, in lockstep.
+
+    `own` maps each account on this number to when it first reported it; `elsewhere`
+    maps each other number to the same for the accounts from `own` that reported it.
+    A number D counts when at least `min_together` of them reported both numbers inside
+    one `window_h` window on each (CopyCatch's time window), and that is at least
+    `min_lift` times the overlap chance would give. Chance: each account here lands on D
+    with probability (its other numbers) x (accounts on D) / (all reports), so people who
+    report a lot, such as a test tool's pool of a few hundred, are expected to overlap.
+    An account is in the crew when it is part of that on `min_other_numbers` or more numbers.
     """
     c = CFG["lockstep"]
+    window = c["window_h"] * 3600
+    busy = sum((activity or {}).get(a, 0) for a in own)
     together: Counter[str] = Counter()
-    for accounts in elsewhere.values():
-        shared = accounts & own
-        if len(shared) >= c["min_together"]:
-            together.update(shared)
+    for d in crew_candidates(own, elsewhere):
+        there = elsewhere[d]
+        group = _together([a for a in there if a in own], own, there, window)
+        chance = busy * (sizes or {}).get(d, len(there)) / total_reports if total_reports else 0.0
+        if len(group) >= c["min_together"] and len(group) >= c["min_lift"] * chance:
+            together.update(group)
     crew = {a for a, n in together.items() if n >= c["min_other_numbers"]}
     return crew if len(crew) >= c["min_together"] else set()
 
@@ -324,6 +359,7 @@ class CaseResult:
     coordinated: int = 0               # reports folded into one coordinated actor
     wifi_ring: bool = False            # 3+ accounts on one connection
     crew: int = 0                      # accounts that also reported other numbers together
+    crew_only: dict[str, bool] = field(default_factory=dict)   # folded only as a crew: no reputation penalty
     repeats: bool = False              # a reporter hit the rate limit
 
 
@@ -349,6 +385,10 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
     # rings alone only count as "same" evidence inside the burst detector.
     crew_roots = {roots[i] for i, r in enumerate(reports) if r.reporter_h in crew}
     coordinated = wifi_rings | burst.members | crew_roots
+    # Crew-only members count as one voice here but keep their reputation elsewhere: chance
+    # overlaps (a busy tester's pool) must not spread a penalty to other numbers.
+    crew_only = {r.report_id: roots[i] in crew_roots and roots[i] not in (wifi_rings | burst.members)
+                 for i, r in enumerate(reports)}
     coord_root = min(coordinated) if coordinated else None
     if coordinated:
         roots = [coord_root if g in coordinated else g for g in roots]
@@ -398,5 +438,6 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
         coordinated=sum(in_burst.values()),
         wifi_ring=bool(wifi_rings),
         crew=len({r.reporter_h for r in reports} & set(crew)),
+        crew_only=crew_only,
         repeats=bool(untrusted),
     )

@@ -173,3 +173,4 @@ The brief allows AI "to understand free-text reports", but the rules must be our
 4. Expected reply when the same `report_id` is sent twice?
 5. Does the map count include reports our trust rules down-weighted, or only trusted ones?
 6. `POST /license`: JSON body, file upload, or either?
+7. Does the test tool give each simulated person a fresh `reporter_id`, or reuse a pool of ids across many numbers? (Our crew rule assumes a pool of 200+ people or fresh ids; `lockstep.enabled` turns it off.)

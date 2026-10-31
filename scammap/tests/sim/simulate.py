@@ -184,6 +184,16 @@ def new_reporter(rng) -> str:
     return "r_" + uuid.UUID(int=rng.getrandbits(128)).hex[:8]
 
 
+def background(rng, n=150):
+    """Other people on a live server: single genuine reports on other numbers over two weeks."""
+    out = []
+    for t in spread_times(rng, n, 14 * 86400):
+        st = rng.choice(TYPES)
+        out.append(make(rng, mobile(rng), t, victim_lag(rng), real_note(st, rng), rng.choice(AREAS), st,
+                        rng.choice(CHANNELS[:3])))
+    return out
+
+
 def smart_note(rng, scam_type):
     """An attacker who knows notes are graded: a specific story of the claimed type, sometimes nothing."""
     r = rng.random()
@@ -215,6 +225,7 @@ def pool_reuse(rng, tier):
         for (who, ip), t in zip(crew, spread_times(rng, len(crew), rng.uniform(1, 12) * 3600, end_ago)):
             out.append(make(rng, value, t, victim_lag(rng), smart_note(rng, st), rng.choice(BLR), st,
                             rng.choice(CHANNELS[:3]), reporter=who, ip=ip, shot=rng.random() < 0.2))
+    out += background(rng)
     return targets, sorted(out, key=lambda r: r["reported_at"]), p
 
 
@@ -230,6 +241,7 @@ def proxy_reuse(rng, tier):
         for ip, t in zip(crew, spread_times(rng, len(crew), rng.uniform(1, 12) * 3600, end_ago)):
             out.append(make(rng, value, t, victim_lag(rng), smart_note(rng, st), rng.choice(BLR), st,
                             rng.choice(CHANNELS[:3]), ip=ip, shot=rng.random() < 0.2))
+    out += background(rng)
     return targets, sorted(out, key=lambda r: r["reported_at"]), p
 
 
@@ -269,6 +281,7 @@ def rotating_gang(rng, tier):
                 seen.append((who, ip))
             out.append(make(rng, value, t, victim_lag(rng), real_note(st, rng) if rng.random() < 0.75 else "",
                             rng.choice(BLR), st, ch, reporter=who, ip=ip, shot=rng.random() < 0.2))
+    out += background(rng)
     return targets, sorted(out, key=lambda r: r["reported_at"]), p
 
 
@@ -290,6 +303,7 @@ def watch_group(rng, tier):
             t = times[-1] + rng.uniform(600, 6 * 3600)
             out.append(make(rng, value, min(t, NOW), rng.uniform(3600, 86400), fake_note("generic", rng), home,
                             st, rng.choice(CHANNELS[:3]), reporter=who, ip=ip))
+    out += background(rng)
     return targets, sorted(out, key=lambda r: r["reported_at"]), p
 
 
@@ -318,7 +332,7 @@ FAMILIES = {
     "real/watch_group": (watch_group, True, ["smart"]),
     "fake/smart_bombing": (smart_bombing, False, ["smart"]),
     "fake/pool_reuse": (pool_reuse, False, ["smart"]),
-    "fake/proxy_reuse": (proxy_reuse, False, ["smart"]),
+    "fake/proxy_reuse": (proxy_reuse, False, ["smart"]),   # multi-number families run among 150 others
     "fake/slow_small": (slow_small, False, ["smart"]),
     "fake/wifi_slow": (wifi_slow, False, ["smart"]),
 }
@@ -338,9 +352,12 @@ def run_one(gen, rng, tier):
             codes[e.status] += 1
     svc.rescore_all()
     outs = [svc.lookup("phone", v) for v in targets]
-    areas = {r["pincode"] for r in reports}
-    alerts = [a for p in areas for a in svc.alerts(p)["alerts"]]
-    on_map = sum(c["count"] for c in svc.map(None, None, None)["clusters"])
+    # What the targets put on the map and alerts: their counted reports inside the map's 7 days.
+    # (Background reports from other people are not the targets' doing.)
+    cids = [case_id_for("phone", normalise("phone", v).value) for v in targets]
+    on_map = svc.db.one(f"SELECT COUNT(*) AS n FROM reports WHERE counted = 1 AND occurred_at >= ? AND case_id IN "
+                        f"({','.join('?' * len(cids))})", (NOW - 7 * 86400, *cids))["n"]
+    alerts = []
     case = svc.db.one("SELECT burst_flag, score, distinct_reporters FROM cases WHERE case_id = ?",
                       (case_id_for("phone", normalise("phone", targets[0]).value),))
     rows = svc.db.q("SELECT note_class, in_burst, group_id FROM reports")

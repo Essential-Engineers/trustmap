@@ -48,7 +48,7 @@ Core idea: count independent voices; fold anything coordinated into one actor.
 - **Note grades:** empty 0.6, generic 0.7 (includes short vague complaints), short-specific 0.85, long-vague 0.85, personal 1.0. "Specific" = contains a word from `config/scam_words.yaml`. Cleaning keeps Hindi vowel signs.
 - **Groups (count as one person):** same reporter; same `ip_prefix` within 24 h; copy-paste notes (Jaccard ≥ 0.8).
 - **Rings:** 3+ accounts in one group. Wi-Fi rings (3+ accounts on one connection) always fold into one actor. Copy-paste rings count as "copied" evidence for the burst detector.
-- **Crews (across numbers):** 3+ accounts on a number that also reported another number together fold into one actor, whatever their notes. Their other numbers are re-scored at once.
+- **Crews (across numbers):** 3+ accounts on a number that also reported another number together (within 12 h on both, and 3x more than chance from their activity) fold into one actor, whatever their notes. No reputation penalty elsewhere. Their other numbers are re-scored at once. Off switch: `lockstep.enabled`. Check with `tests/sim/pooled.py`.
 - **Burst detector (per account):** sameness (65%+ empty/generic/vague/copied) is required, plus a fast wave, one area or a mass, plus 2.5 points. Once flagged, every unproven look-alike account on that number joins, whenever it reported.
   - "Unproven" = no earlier confirmed report (`n_confirmed == 0`).
 - **`KNOWN_SCAM`** requires all of:
@@ -95,7 +95,7 @@ scammap/
 - **Server complete and live:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com (Azure VM, `ssh trustmap`, deploy with `cd scammap && ./deploy/deploy.sh`).
   - All contract endpoints and `/license` are implemented; a 30-day licence is installed (`scammap/licenses/demo-long.json`).
 - **Tests:**
-  - `cd scammap && .venv/bin/pytest -q` (188 passing).
+  - `cd scammap && .venv/bin/pytest -q` (190 passing).
   - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (18/18 pass).
   - Load test: `.venv/bin/python tests/load/load_test.py --base <url> --reset` (5,000 reports, 16 clients). On the VM via Caddy, lookups take about 2 ms; from a laptop, network adds 50 to 300 ms.
   - Simulator: `.venv/bin/python tests/sim/simulate.py --n 300 --seed 11 --gate tests/sim/baseline.json` (exit 1 if any family is worse) and `tests/sim/world.py --seed 21 [--shuffle]`. Scorecard in `PROGRESS.md` section 4a.

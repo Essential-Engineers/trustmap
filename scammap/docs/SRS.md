@@ -286,11 +286,12 @@ Why sameness is required: the brief says real waves come from "many different, u
 
 ### FR-T6b Crews across numbers
 - For case C, look at every other case D reported by any of C's accounts.
-- D counts when **≥ 3** of C's accounts reported it (`lockstep.min_together`).
+- D counts when **≥ 3** of C's accounts reported it (`lockstep.min_together`), and those accounts reported both C and D within **12 hours** of each other on each number (`lockstep.window_h`, CopyCatch's time window).
+- **Beats chance:** that overlap must be **≥ 3×** what chance gives (`lockstep.min_lift`). Chance = Σ over C's accounts of (other numbers it reported) × (accounts on D) ÷ (all reports). Accounts that report a lot, such as a test tool's pool of a few hundred people, are expected to overlap; a pool of fresh fake accounts is not.
 - A **crew** is the set of C's accounts that appear like this on **≥ 1** other number (`lockstep.min_other_numbers`), when it has ≥ 3 accounts.
-- The crew folds into C's coordinated actor, whatever its notes say. Its reports become `trusted = false`.
+- The crew folds into C's coordinated actor, whatever its notes say. Its reports become `trusted = false`. Unlike a burst, crew members get no `n_bad` on other cases (stored as `in_burst = 2`). `lockstep.enabled: false` turns the rule off.
 - When a report reveals a crew, the crew's other cases are re-scored in the same transaction, not on the next background pass.
-- Why: unrelated victims rarely report the same second number together, but a reused account pool does. Two people meeting again (pairs) stay independent.
+- Why: unrelated victims rarely report the same second number together, but a reused account pool does, one number at a time and in a burst. Two people meeting again (pairs) stay independent. The time window keeps chance overlaps out, for example a test tool that draws its victims from a fixed pool of a few hundred people (`tests/sim/pooled.py`).
 - `why` sign: `CREW`.
 
 ### FR-T7 Verdict
