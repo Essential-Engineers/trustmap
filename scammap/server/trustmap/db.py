@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS cases (
     score REAL NOT NULL DEFAULT 0,
     burst_flag INTEGER NOT NULL DEFAULT 0,
     scam_type TEXT, first_seen REAL, last_seen REAL,
-    known_once INTEGER NOT NULL DEFAULT 0,
+    known_at REAL,                 -- server time the case first became KNOWN_SCAM
     updated_at REAL,
     UNIQUE (type, value)
 );
@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS reports (
     report_id TEXT PRIMARY KEY,
     case_id TEXT NOT NULL REFERENCES cases(case_id),
     occurred_at REAL NOT NULL, reported_at REAL NOT NULL,
+    received_at REAL NOT NULL,     -- server clock; used for "reported before confirmation"
     reporter_h TEXT NOT NULL, conn_h TEXT NOT NULL,
     channel TEXT NOT NULL, scam_type TEXT NOT NULL,
     pincode TEXT NOT NULL REFERENCES areas(pincode),
@@ -45,19 +46,15 @@ CREATE TABLE IF NOT EXISTS reports (
     amount_lost INTEGER NOT NULL DEFAULT 0,
     note_class TEXT NOT NULL, note_shingles BLOB,
     group_id INTEGER, weight REAL NOT NULL DEFAULT 0,
-    trusted INTEGER NOT NULL DEFAULT 0,
+    counted INTEGER NOT NULL DEFAULT 0,      -- trusted, one per group: map, alerts, evidence
+    in_burst INTEGER NOT NULL DEFAULT 0,
+    on_verified INTEGER NOT NULL DEFAULT 0,
     response TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_reports_case ON reports(case_id);
 CREATE INDEX IF NOT EXISTS idx_reports_area_time ON reports(pincode, occurred_at);
-CREATE INDEX IF NOT EXISTS idx_reports_reporter ON reports(reporter_h);
-CREATE TABLE IF NOT EXISTS reporters (
-    reporter_h TEXT PRIMARY KEY,
-    n_reports INTEGER NOT NULL DEFAULT 0,
-    n_confirmed INTEGER NOT NULL DEFAULT 0,
-    n_bad INTEGER NOT NULL DEFAULT 0,
-    confirmed_log TEXT NOT NULL DEFAULT '[]'
-);
+CREATE INDEX IF NOT EXISTS idx_reports_reporter ON reports(reporter_h, reported_at);
+CREATE INDEX IF NOT EXISTS idx_reports_conn ON reports(conn_h, reported_at);
 CREATE TABLE IF NOT EXISTS challenges (
     challenge_id TEXT PRIMARY KEY, case_id TEXT NOT NULL UNIQUE,
     claimant_name TEXT NOT NULL, contact_email TEXT, proof_note TEXT,
@@ -140,7 +137,7 @@ class Database:
     # -- reset (POST /admin/reset): reports and derived state only ------------
     def reset_reports(self) -> None:
         with self.tx():
-            for table in ("reports", "challenges", "cases", "reporters"):
+            for table in ("reports", "challenges", "cases"):
                 self.conn.execute(f"DELETE FROM {table}")
 
 

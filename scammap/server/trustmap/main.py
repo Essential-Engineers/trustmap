@@ -1,4 +1,4 @@
-"""TrustMap server entry point.
+"""TrustMap server: the judges' API contract (brief Appendix A) plus /license.
 
 Logging rule (NFR-PR1): only method, path without query string, status and
 duration. Uvicorn's access log is disabled at launch (--no-access-log) so
@@ -6,26 +6,123 @@ query strings (which contain looked-up numbers) never reach the logs.
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
+import threading
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .db import Database
+from .license import PUBLIC_KEY_B64, InvalidLicense, LicenseManager
+from .service import CFG, ApiError, Service
 
 log = logging.getLogger("trustmap")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-app = FastAPI(title="TrustMap", docs_url=None, redoc_url=None, openapi_url=None)
+LICENSE_EXEMPT = {"/health", "/license"}
 
 
-@app.middleware("http")
-async def safe_access_log(request: Request, call_next):
-    start = time.perf_counter()
-    response = await call_next(request)
-    ms = (time.perf_counter() - start) * 1000
-    log.info("%s %s %s %.1fms", request.method, request.url.path, response.status_code, ms)
-    return response
+def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
+               clock=time.time, background: bool = True) -> FastAPI:
+    db = Database(db_path or os.environ.get("DB_PATH", "trustmap.db"))
+    service = Service(db, clock=clock)
+    licenses = LicenseManager(db, public_key_b64, clock=clock)
+    stop = threading.Event()
+
+    def rescore_loop():
+        while not stop.wait(CFG["time"]["rescore_every_s"]):
+            try:
+                service.rescore_all()
+            except Exception:  # keep the loop alive; never log request data
+                log.exception("rescore failed")
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        t = threading.Thread(target=rescore_loop, daemon=True) if background else None
+        if t:
+            t.start()
+        yield
+        stop.set()
+
+    app = FastAPI(title="TrustMap", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.service, app.state.licenses, app.state.db = service, licenses, db
+
+    @app.exception_handler(ApiError)
+    async def api_error(_req, exc: ApiError):
+        return JSONResponse({"error": exc.code}, status_code=exc.status)
+
+    @app.middleware("http")
+    async def license_gate(request: Request, call_next):
+        if request.method != "OPTIONS" and request.url.path not in LICENSE_EXEMPT \
+                and not licenses.is_valid():
+            return JSONResponse({"error": "LICENSE_EXPIRED"}, status_code=403)
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def safe_access_log(request: Request, call_next):
+        start = time.perf_counter()
+        response = await call_next(request)
+        ms = (time.perf_counter() - start) * 1000
+        log.info("%s %s %s %.1fms", request.method, request.url.path, response.status_code, ms)
+        return response
+
+    # Added last = outermost, so CORS headers are also on 403/429 replies.
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "OPTIONS"],
+                       allow_headers=["Content-Type"])
+
+    async def json_body(request: Request):
+        try:
+            return json.loads(await request.body() or b"null")
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ApiError(400, "INVALID_JSON") from exc
+
+    @app.get("/health")
+    def health():
+        return {"ok": True}
+
+    @app.post("/reports", status_code=201)
+    async def reports(request: Request):
+        return service.submit_report(await json_body(request))
+
+    @app.get("/lookup")
+    def lookup(type: str | None = None, value: str | None = None):
+        return service.lookup(type, value)
+
+    @app.get("/map")
+    def map_(pincode: str | None = None, days: str | None = None, radius_km: str | None = None):
+        return service.map(pincode, days, radius_km)
+
+    @app.get("/alerts")
+    def alerts(pincode: str | None = None):
+        return service.alerts(pincode)
+
+    @app.post("/admin/reset")
+    def reset():
+        return service.reset()
+
+    @app.post("/challenges", status_code=201)
+    async def challenges(request: Request):
+        return service.challenge(await json_body(request))
+
+    @app.get("/license")
+    def get_license():
+        return licenses.status()
+
+    @app.post("/license")
+    async def post_license(request: Request):
+        body = await json_body(request)
+        try:
+            licenses.install(body)
+        except InvalidLicense:
+            return JSONResponse({"error": "INVALID_LICENSE"}, status_code=400)
+        return licenses.status()
+
+    return app
 
 
-@app.get("/health")
-def health():
-    return {"ok": True}
+app = create_app() if os.environ.get("TRUSTMAP_NO_APP") != "1" else None

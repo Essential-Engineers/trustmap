@@ -261,7 +261,7 @@ Evaluated per case when it has ≥ 5 groups. Points:
 | One spot: all groups in a single pincode | +0.5 |
 | No harm: no group has a screenshot or an amount lost | +0.5 |
 
-`burst_flag = sameness AND points ≥ 2.5`.
+`burst_flag = sameness AND (fast wave OR one spot) AND points ≥ 2.5`. Requiring a fast wave or a single area keeps a spread-out real campaign with empty notes from being flagged.
 
 When `burst_flag` is set:
 - all groups first reported inside the burst window merge into **one** group, with W = the max of their weights;
@@ -277,10 +277,11 @@ Evaluated in order:
 3. `S = Σ W(group)` over the case's groups, after burst merging.
 4. Promote to **`KNOWN_SCAM`** only if **all** hold:
    - groups ≥ 3;
-   - distinct `conn_h` across groups ≥ 3;
+   - distinct connections ≥ 3 (a merged burst counts as 1);
    - S ≥ 1.5;
-   - not `burst_flag`;
    - no open challenge.
+
+   A past burst does not block the case forever: it counts as one actor, so later genuine reports can still confirm it.
 5. Otherwise **`SUSPICIOUS`**. Any accepted report is "reported", so it is never `NO_REPORTS`.
 
 Worked checks (starting values):
@@ -293,10 +294,12 @@ Worked checks (starting values):
 | 7 strangers, empty notes, 7 connections, over 2 days | 7 | 2.1 | KNOWN_SCAM |
 | 8 locals, own words, 3 h wave | 8 | 4.0 | KNOWN_SCAM (sameness absent, no burst flag) |
 
-### FR-T8 Reputation updates
-- When a case first becomes `KNOWN_SCAM`, every reporter in a non-burst group gets `n_confirmed += 1`. Gains are capped at +2 per reporter per 24 h, so reputation can't be farmed quickly.
-- `n_bad` increments as in FR-T6 and FR-T7.1.
-- **Re-score:** each `/reports` call re-scores its own case synchronously (target < 20 ms). A background task re-scores every case touched by a reporter whose `rep` changed, every 30 s. After `/admin/reset`, everything is recomputed from empty.
+### FR-T8 Reputation (derived, not counters)
+- Reputation is recomputed from stored reports at evaluation time, always excluding the case being evaluated:
+  - `n_confirmed` = other cases currently `KNOWN_SCAM` where the reporter was not in a burst **and** their report reached the server before the case was first confirmed (`received_at ≤ known_at`). Piling onto an already-confirmed scam earns nothing.
+  - `n_bad` = other cases where the reporter was in a burst or reported a verified identifier.
+  - `other_cases` = number of other identifiers they reported (used for "new faces").
+- **Re-score:** each `/reports` call re-scores its own case synchronously. A background task re-scores all cases every 30 s, so reputation changes propagate. After `/admin/reset` everything starts empty.
 
 ### FR-T9 Challenges
 An open challenge sets `challenged = true` and caps the verdict at `SUSPICIOUS` (if it has reports) or `NO_REPORTS`. It does not change weights.
@@ -349,7 +352,7 @@ Window anchor: `now` = server clock. Inputs: **trusted** reports only, counted o
   - Reply `200 {"licensee", "expires_at", "status": "valid" | "expired" | "clock_tamper" | "none", "seconds_remaining", "server_time"}`.
   - Never returns the signature or any key.
 - **FR-L5 `POST /license`**
-  - Accepts a JSON body or a multipart file field `file`.
+  - Accepts the licence file as the raw JSON request body: `curl -X POST -H 'Content-Type: application/json' --data-binary @licence.json <base>/license`.
   - Verifies the signature and parses `expires_at`.
   - On success, stores it, swaps it in memory immediately (no restart), and replies 200 with the same body as GET.
   - On a bad signature or format, replies 400 `{"error": "INVALID_LICENSE"}` and keeps the previous licence.

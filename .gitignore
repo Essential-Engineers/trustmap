@@ -30,3 +30,6 @@ scammap/app/android/app/build/
 .vscode/
 .idea/
 .DS_Store
+
+# Team-only notes
+PROGRESS.md

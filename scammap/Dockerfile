@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r server/requirements.txt
 
 COPY server/ server/
 COPY data/ data/
+COPY config/ config/
 
 RUN mkdir -p /data
 VOLUME ["/data"]

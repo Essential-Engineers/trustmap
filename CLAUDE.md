@@ -79,10 +79,16 @@ scammap/
 - Ask before adding dependencies outside the stack above.
 
 ## Status
-- Docs done. Git repo initialised (no commits).
-- Code: not started.
-- Next per plan:
-  1. Deploy hello world (`/health`) on HTTPS.
-  2. Normalisation and masking with tests.
-  3. Report + lookup.
+- **Server complete and live:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com (Azure VM, `ssh trustmap`, deploy with `cd scammap && ./deploy/deploy.sh`).
+  - All contract endpoints and `/license` are implemented; a 30-day licence is installed (`scammap/licenses/demo-long.json`).
+- **Tests:**
+  - `cd scammap && .venv/bin/pytest -q` (154 passing).
+  - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (15/15 pass; lookup p95 about 47 ms).
+- **Next:**
+  1. Mobile web app in `scammap/app` (report screen with icons and Hindi, lookup, map, alerts, dispute, licence-expired screen).
+  2. README.
+  3. Demo video.
+  4. 5-minute licence at demo time.
+  5. Android APK (Capacitor) last.
 - Open questions awaiting organiser answers: PRD section 11.
+- Team notes: `PROGRESS.md` (gitignored).

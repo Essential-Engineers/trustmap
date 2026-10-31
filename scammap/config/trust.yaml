@@ -42,3 +42,16 @@ known_scam:
   min_score: 1.5
 
 evidence_items: 10
+
+# Alerts follow the brief exactly (Appendix A.5), on counted (trusted) reports only.
+alerts:
+  spike_min_count: 5
+  spike_factor: 2.0
+  spike_baseline_days: 7
+  new_type_lookback_days: 30
+  new_type_min_reports: 1       # brief says one report of a new type; raise to 2 if organisers allow
+
+time:
+  future_tolerance_s: 600       # occurred_at may be at most 10 min ahead of the server clock
+  max_age_days: 365             # older reports are rejected as invalid times
+  rescore_every_s: 30
