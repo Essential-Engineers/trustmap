@@ -55,6 +55,16 @@ SCAM_WORDS = tuple(" " + clean_note(w) for w in
                    yaml.safe_load((CONFIG_DIR / "scam_words.yaml").read_text(encoding="utf-8")) if clean_note(w))
 
 
+TYPE_WORDS = {t: tuple(" " + clean_note(w) for w in ws if clean_note(w)) for t, ws in
+              yaml.safe_load((CONFIG_DIR / "type_words.yaml").read_text(encoding="utf-8")).items()}
+
+
+def on_topic(note: str | None, scam_type: str, identifier_value: str = "") -> bool:
+    """True if the note mentions a word for the scam type the reporter picked (config/type_words.yaml)."""
+    padded = " " + clean_note(note, identifier_value)
+    return any(w in padded for w in TYPE_WORDS.get(scam_type, ()))
+
+
 def describes_scam(text: str) -> bool:
     """True if a cleaned note names how a scam worked (config/scam_words.yaml)."""
     padded = " " + text
@@ -117,6 +127,7 @@ class Report:
     has_screenshot: bool = False
     amount_lost: int = 0
     rate_limited: bool = False   # this reporter got 429 on this identifier (spam)
+    on_topic: bool = False       # the note mentions words for the claimed scam type
 
 
 @dataclass
@@ -165,6 +176,7 @@ def group_reports(reports: list[Report]) -> list[int]:
     uf = _UF(n)
     window = CFG["grouping"]["same_connection_window_h"] * 3600
     threshold = CFG["grouping"]["copy_paste_jaccard"]
+    personal_threshold = CFG["grouping"]["personal_copy_jaccard"]
 
     by_reporter: dict[str, int] = {}
     by_conn: dict[str, list[int]] = {}
@@ -187,7 +199,8 @@ def group_reports(reports: list[Report]) -> list[int]:
         if not s:
             continue
         for l in leaders:
-            if jaccard(s, reports[l].shingles) >= threshold:
+            both_personal = all(reports[x].note_class == "personal" and reports[x].on_topic for x in (i, l))
+            if jaccard(s, reports[l].shingles) >= (personal_threshold if both_personal else threshold):
                 uf.union(l, i)
                 break
         else:
@@ -226,6 +239,15 @@ def _unproven(history: dict[str, ReporterHistory], reporter_h: str) -> bool:
 _SAME_NOTE = ("empty", "generic", "vague")
 
 
+def _witness(r: Report, in_ring: bool, shared_conn: bool = False) -> bool:
+    """A report that stands on its own: describes the claimed scam in its own words, or brings evidence.
+    Never a witness: an account struck as spam here, or one sharing its connection with another account here."""
+    if r.rate_limited or (shared_conn and CFG["burst"]["witness_own_connection"]):
+        return False
+    return (r.note_class in ("personal", "short") and r.on_topic and not in_ring) or r.has_screenshot \
+        or r.amount_lost > 0
+
+
 def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
                  history: dict[str, ReporterHistory]) -> BurstResult:
     """Judge the wave per account (each reporter's first report), not per group,
@@ -253,7 +275,9 @@ def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
     reps = [reports[i] for i in members]
     n = len(members)
     same_share = sum(reports[i].note_class in _SAME_NOTE or roots[i] in rings for i in members) / n
-    mean_j = _mean_pairwise_jaccard([r.shingles for r in reps])
+    strict = CFG["grouping"]["personal_copy_jaccard"] > CFG["grouping"]["copy_paste_jaccard"]
+    mean_j = _mean_pairwise_jaccard([r.shingles for r in reps
+                                     if not (strict and r.note_class == "personal" and r.on_topic)])
     sameness = same_share >= b["sameness_share"] or mean_j >= b["sameness_mean_jaccard"]
     mass = n >= b["mass_min_accounts"] and (same_share >= b["mass_share"] or mean_j >= b["mass_mean_jaccard"])
     new_share = sum(_unproven(history, r.reporter_h) for r in reps) / n
@@ -275,7 +299,9 @@ def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
             reasons.append(code)
     if mass:
         reasons.append("MASS")
-    flag = sameness and (fast or one_spot or mass) and points >= b["min_points"]
+    span_h = (max(r.reported_at for r in reps) - min(r.reported_at for r in reps)) / 3600
+    spot_starts = one_spot and (not b["one_spot_max_span_h"] or span_h <= b["one_spot_max_span_h"])
+    flag = sameness and (fast or spot_starts or mass) and points >= b["min_points"]
     if not flag:
         return BurstResult(False, set(), points, reasons)
     # Once coordination is shown, every first-time account with the same profile
@@ -285,6 +311,12 @@ def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
                   if (reports[i].note_class in _SAME_NOTE or roots[i] in rings)
                   and not (reports[i].has_screenshot or reports[i].amount_lost > 0)
                   and _unproven(history, reports[i].reporter_h)}
+    if not b["fold_specific"]:     # witnesses who describe the scam or bring evidence stay independent
+        conn_accounts: dict[str, set[str]] = {}
+        for r in reports:
+            conn_accounts.setdefault(r.conn_h, set()).add(r.reporter_h)
+        members = [i for i in members
+                   if not _witness(reports[i], roots[i] in rings, len(conn_accounts[reports[i].conn_h]) > 1)]
     return BurstResult(True, {roots[i] for i in members} | look_alike, points, reasons)
 
 
@@ -412,13 +444,16 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
                and first_in_group[roots[i]] == i for i, r in enumerate(reports)}
 
     k = CFG["known_scam"]
+    confirmed = n_groups >= k["min_groups"] and n_conns >= k["min_connections"] and score >= k["min_score"] - 1e-9
     if verified:
         verdict = VERIFIED
-    elif (n_groups >= k["min_groups"] and n_conns >= k["min_connections"]
-          and score >= k["min_score"] - 1e-9 and not challenged):
+    elif confirmed and not challenged:
         verdict = KNOWN_SCAM
     else:
         verdict = SUSPICIOUS
+    if burst.flag and not confirmed and CFG["burst"]["hold_unconfirmed"]:
+        # A bombed number that the witnesses alone don't confirm puts nothing on the map or alerts.
+        counted = {rid: False for rid in counted}
 
     trusted_types = [r.scam_type for r in reports if counted[r.report_id] and r.scam_type != "other"]
     pool = trusted_types or [r.scam_type for r in reports]

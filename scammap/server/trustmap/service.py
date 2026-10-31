@@ -217,6 +217,7 @@ class Service:
 
         reporter_h, conn_h = h(reporter_id), h(ip_prefix)
         note_class, shingles = trust.note_fingerprint(note[:2000], ident.value)
+        topical = trust.on_topic(note[:2000], scam_type, ident.value)
         del note  # never stored
 
         cid = case_id_for(ident.type, ident.value)
@@ -246,10 +247,10 @@ class Service:
             conn.execute(
                 """INSERT INTO reports (report_id, case_id, occurred_at, reported_at, received_at, reporter_h,
                    conn_h, channel, scam_type, pincode, has_screenshot, amount_lost, note_class, note_shingles,
-                   on_verified, response) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   on_verified, response, on_topic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (report_id, cid, occurred, reported, now, reporter_h, conn_h, channel, scam_type, pincode,
                  int(has_shot), amount, note_class, trust.pack_shingles(shingles),
-                 int(self._verified_name(ident) is not None), json.dumps(response)))
+                 int(self._verified_name(ident) is not None), json.dumps(response), int(topical)))
             for other in self._evaluate(conn, cid):   # a crew found here: fix its other numbers now
                 self._evaluate(conn, other)
         return response
@@ -297,7 +298,7 @@ class Service:
             reporter_h=r["reporter_h"], conn_h=r["conn_h"], pincode=r["pincode"], scam_type=r["scam_type"],
             channel=r["channel"], note_class=r["note_class"], shingles=trust.unpack_shingles(r["note_shingles"]),
             has_screenshot=bool(r["has_screenshot"]), amount_lost=r["amount_lost"],
-            rate_limited=r["reporter_h"] in spammers) for r in rows]
+            rate_limited=r["reporter_h"] in spammers, on_topic=bool(r["on_topic"])) for r in rows]
         dispute = conn.execute("SELECT status FROM challenges WHERE case_id = ?", (cid,)).fetchone()
         dispute = dispute["status"] if dispute else None
         verified = dispute == "approved" or conn.execute(

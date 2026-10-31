@@ -3,7 +3,7 @@ import random
 import uuid
 
 from trustmap.trust import (KNOWN_SCAM, SUSPICIOUS, VERIFIED, Report, ReporterHistory,
-                            evaluate, find_crew, note_fingerprint)
+                            evaluate, find_crew, note_fingerprint, on_topic)
 
 T0 = 1_793_400_000.0
 H = 3600
@@ -26,11 +26,12 @@ def rid():
     return uuid.uuid4().hex
 
 
-def rep(t, reporter=None, conn=None, note="", pincode="560102", shot=False, loss=0):
+def rep(t, reporter=None, conn=None, note="", pincode="560102", shot=False, loss=0, scam_type="digital-arrest"):
     cls, sh = note_fingerprint(note)
     return Report(report_id=rid(), reported_at=t, occurred_at=t - 600, reporter_h=reporter or rid(),
-                  conn_h=conn or rid(), pincode=pincode, scam_type="digital-arrest", channel="Phone call",
-                  note_class=cls, shingles=sh, has_screenshot=shot, amount_lost=loss)
+                  conn_h=conn or rid(), pincode=pincode, scam_type=scam_type, channel="Phone call",
+                  note_class=cls, shingles=sh, has_screenshot=shot, amount_lost=loss,
+                  on_topic=on_topic(note, scam_type))
 
 
 def test_one_person_six_times_is_one():
@@ -269,3 +270,42 @@ def test_crew_folds_into_one_actor_even_with_good_notes():
     res = evaluate(reports, {}, crew=crew)
     assert res.verdict == SUSPICIOUS and res.distinct_reporters == 2 and res.crew == 3
     assert not any(res.counted[r.report_id] for r in reports[:3])
+
+
+# --- witnesses and personal copies (step 3) -------------------------------------
+
+def test_on_topic_matches_the_claimed_type_in_english_and_hindi():
+    assert on_topic("A police officer on video call said I was under arrest", "digital-arrest")
+    assert on_topic("पुलिस वाला बनकर वीडियो कॉल किया", "digital-arrest")
+    assert not on_topic("Ordered a cake, paid by UPI in advance, never delivered", "digital-arrest")
+    assert not on_topic("", "otp-call")
+
+
+def test_specific_witnesses_survive_a_burst_of_empty_notes():
+    # one area, one hour: 12 empty notes flag a burst; the 4 victims who describe it stay independent
+    empties = [rep(T0 + i * 200) for i in range(12)]
+    witnesses = [rep(T0 + 30 + i * 400, note=PERSONAL[i]) for i in range(4)]
+    res = evaluate(empties + witnesses, {})
+    assert res.burst.flag and res.verdict == KNOWN_SCAM
+    assert all(res.counted[r.report_id] for r in witnesses) and not any(res.counted[r.report_id] for r in empties)
+
+
+def test_detailed_off_topic_stories_fold_with_the_burst():
+    story = "ordered a birthday cake and paid the advance on UPI but they never delivered and blocked me now"
+    empties = [rep(T0 + i * 200) for i in range(12)]
+    stories = [rep(T0 + 30 + i * 400, note=story.replace("birthday", w)) for i, w in
+               enumerate(["wedding", "party", "office", "anniversary"])]
+    res = evaluate(empties + stories, {})
+    assert res.burst.flag and res.verdict == SUSPICIOUS
+
+
+def test_template_victims_who_describe_the_scam_are_not_merged_as_copies():
+    tpl = "Got a call from a fake {} about digital arrest, asked for {} rupees, call lasted {} hours"
+    notes = [tpl.format(w, a, h) for w, a, h in [("police officer", 5000, 2), ("CBI officer", 12000, 3),
+                                                  ("customs officer", 50000, 1), ("bank agent", 25000, 4)]]
+    reports = [rep(T0 + i * 9 * H, note=n, pincode=["560102", "560034", "560038", "560076"][i])
+               for i, n in enumerate(notes)]
+    res = evaluate(reports, {})
+    assert res.verdict == KNOWN_SCAM and res.distinct_reporters == 4
+    copy = [rep(T0 + i * 9 * H, note=notes[0]) for i in range(4)]          # word-for-word copies still merge
+    assert evaluate(copy, {}).distinct_reporters == 1

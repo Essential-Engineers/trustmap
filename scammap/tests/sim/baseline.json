@@ -3,12 +3,12 @@
  "seed": 11,
  "rows": {
   "real/campaign/brief": {
-   "known": 99.7,
+   "known": 100.0,
    "leak": 0.0,
    "expect_known": true
   },
   "real/local_wave/brief": {
-   "known": 98.7,
+   "known": 100.0,
    "leak": 0.0,
    "expect_known": true
   },
@@ -18,12 +18,12 @@
    "expect_known": true
   },
   "real/template_notes/hard": {
-   "known": 61.7,
+   "known": 90.0,
    "leak": 0.0,
    "expect_known": true
   },
   "real/empty_heavy/hard": {
-   "known": 70.3,
+   "known": 93.7,
    "leak": 0.0,
    "expect_known": true
   },
@@ -33,8 +33,8 @@
    "expect_known": false
   },
   "fake/bombing/hard": {
-   "known": 0.3,
-   "leak": 0.7,
+   "known": 5.3,
+   "leak": 5.3,
    "expect_known": false
   },
   "fake/wifi_accounts/brief": {
@@ -63,8 +63,8 @@
    "expect_known": false
   },
   "fake/combo/hard": {
-   "known": 3.0,
-   "leak": 7.0,
+   "known": 13.3,
+   "leak": 13.3,
    "expect_known": false
   },
   "real/rotating_gang/smart": {
@@ -83,12 +83,12 @@
    "expect_known": false
   },
   "fake/pool_reuse/smart": {
-   "known": 26.6,
-   "leak": 73.3,
+   "known": 26.7,
+   "leak": 73.0,
    "expect_known": false
   },
   "fake/proxy_reuse/smart": {
-   "known": 94.1,
+   "known": 95.1,
    "leak": 100.0,
    "expect_known": false
   },

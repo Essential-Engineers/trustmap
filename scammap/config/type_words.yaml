@@ -1,0 +1,30 @@
+# Words that fit each scam type (the brief's 12 types). A note is "on topic" when it mentions
+# at least one word for the type the reporter picked. Only that yes/no is stored, never the note.
+# Used by the burst detector: a specific, on-topic note (or evidence) marks an independent
+# witness; a detailed story about something else (a bakery order reported as a digital
+# arrest) does not. Matched as word starts, any case, like scam_words.yaml.
+digital-arrest: [police, polis, cbi, ed officer, enforcement, narcotic, customs, arrest, giraftar, warrant,
+                 fir, court, jail, case, video call, skype, uniform, officer, inspector, money laundering,
+                 safe account, rbi, drug, parcel, hours, ghante, ghar se bahar, bahar mat, room, kamre,
+                 पुलिस, गिरफ्तार, अरेस्ट, जेल, वारंट, केस, अधिकारी, सीबीआई, एफआईआर, सुरक्षित खाते, घंटे,
+                 बाहर, कमरे, ड्रग, पार्सल]
+fake-kyc-link: [kyc, link, update, aadhaar, aadhar, pan, account block, blocked, suspend, bank, sim, verify,
+                केवाईसी, लिंक, अपडेट, आधार, बैंक, ब्लॉक]
+upi-refund-qr: [upi, qr, scan, refund, collect, request, pin, gpay, phonepe, paytm, cashback, payment,
+                यूपीआई, क्यूआर, स्कैन, रिफंड, पिन]
+investment-group: [invest, stock, share, trading, crypto, profit, return, group, telegram, whatsapp group, ipo,
+                   withdraw, निवेश, शेयर, मुनाफा, ट्रेडिंग]
+courier-customs: [courier, parcel, customs, custom, package, shipment, fedex, dhl, delivery, airport, drug,
+                  कूरियर, पार्सल, कस्टम]
+job-offer: [job, task, part time, work from home, salary, hr, review, rating, like, youtube, telegram, recruit,
+            interview, joining, नौकरी, जॉब, टास्क, सैलरी]
+lottery-prize: [lottery, prize, winner, won, lucky, draw, kbc, gift, reward, jackpot, लॉटरी, इनाम, जीत]
+loan-app-harassment: [loan, app, emi, interest, recovery, harass, morph, photo, contacts, threat, abuse,
+                      लोन, कर्ज, ब्याज, धमकी]
+electricity-disconnection: [electricity, bijli, power, meter, bill, disconnect, light, lineman, board,
+                            बिजली, बिल, मीटर, कनेक्शन]
+fake-customer-care: [customer care, customer service, helpline, support, care number, executive, complaint,
+                     refund, anydesk, teamviewer, screen share, remote, app download, कस्टमर केयर, शिकायत]
+otp-call: [otp, code, pin, cvv, card, password, verify, bank, ओटीपी, कोड, पासवर्ड]
+sextortion: [video call, nude, naked, obscene, record, viral, blackmail, morph, photo, leak, न्यूड, वीडियो, ब्लैकमेल,
+             वायरल]

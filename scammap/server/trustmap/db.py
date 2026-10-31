@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS reports (
     counted INTEGER NOT NULL DEFAULT 0,      -- trusted, one per group: map, alerts, evidence
     in_burst INTEGER NOT NULL DEFAULT 0,     -- 1 burst or Wi-Fi ring (reputation penalty), 2 crew only (none)
     on_verified INTEGER NOT NULL DEFAULT 0,
+    on_topic INTEGER NOT NULL DEFAULT 0,     -- the note mentions words for the claimed type (no text kept)
     response TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_reports_case ON reports(case_id);
@@ -88,6 +89,7 @@ class Database:
             self.conn.execute("PRAGMA foreign_keys=ON")
             self.conn.executescript(SCHEMA)
             self._add_columns("cases", {"explain": "TEXT"})   # databases created before these columns
+            self._add_columns("reports", {"on_topic": "INTEGER NOT NULL DEFAULT 0"})
             self._add_columns("challenges", {"expires_at": "REAL", "decided_at": "REAL", "decision_note": "TEXT",
                                              "reporters_at_filing": "INTEGER NOT NULL DEFAULT 0"})
 

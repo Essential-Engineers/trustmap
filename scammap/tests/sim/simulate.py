@@ -402,7 +402,8 @@ def main() -> None:
         key, val = kv.split("=")
         section, name = key.split(".")
         assert name in CFG[section], key
-        CFG[section][name] = type(CFG[section][name])(float(val)) if not isinstance(CFG[section][name], bool) else val
+        CFG[section][name] = (val.lower() in ("1", "true", "yes")) if isinstance(CFG[section][name], bool) \
+            else type(CFG[section][name])(float(val))
     fails, rows = [], {}
     t0 = time.time()
     for fam, (gen, expect_known, tiers) in FAMILIES.items():

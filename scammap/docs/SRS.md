@@ -243,7 +243,7 @@ Limits use `reported_at` (falling back to the server time), kept in memory with 
 For each case, link two reports when any of these hold. Groups are the connected components (union-find).
 - (a) same `reporter_h`;
 - (b) same `conn_h` **and** `|reported_at difference| ≤ 24 h`;
-- (c) both notes non-empty **and** shingle Jaccard ≥ 0.8 (copy-paste).
+- (c) both notes non-empty **and** shingle Jaccard ≥ 0.8 (copy-paste). When both notes are `personal` **and** on topic (FR-T3b), they must be ≥ 0.95 alike: real victims filling one template differ in the details, while a pasted story does not.
 
 **FR-T4d Rings.**
 - A **ring** is a group behind ≥ 3 distinct `reporter_h`.
@@ -277,12 +277,15 @@ W(group)      = max w over its reports          # one person counts once
 `burst_flag = sameness AND (fast wave OR one spot OR mass) AND points ≥ 2.5`, where `mass` = ≥ 10 accounts **and** (≥ 80% same-style notes **or** mean pairwise Jaccard ≥ 0.6). `mass` catches 40 friends who spread their reports over days and areas. A small spread-out real campaign with empty notes is not flagged.
 
 When `burst_flag` is set, these fold into **one** coordinated actor (W = the max of their weights):
-- the window members;
+- the window members, **except witnesses**. A witness is an account whose note is `personal` or `short` **and** on topic for its claimed type (FR-T3b), not in a copy ring, **or** one that brings a screenshot or a loss. It must also not be rate-limited on this case and not share its connection with another account on this case;
 - every other account on the case with the same profile: a same-style note, no screenshot or loss, no track record, whenever it reported. Victims who describe the scam or bring evidence stay independent.
 
-The actor's reports become `trusted = false` (excluded from map, alerts and evidence), and each of its reporters gets `n_bad += 1` on other cases.
+The actor's reports become `trusted = false` (excluded from map, alerts and evidence), and each of its reporters gets `n_bad += 1` on other cases. If the case is still not confirmed (FR-T7 thresholds) after the fold, none of its reports reach the map or alerts (`burst.hold_unconfirmed`).
 
 Why sameness is required: the brief says real waves come from "many different, unrelated people writing in their own words". A real local wave of specific descriptions is never flagged, however fast it arrives.
+
+### FR-T3b On-topic notes
+At submit time the server also records one bit per report: does the note mention a word for the claimed scam type (`config/type_words.yaml`, English, Hinglish and Hindi)? The note itself is still never stored. A detailed story about something else (a bakery order reported as a digital arrest) is not on topic. The burst detector uses the bit to tell witnesses from look-alikes (FR-T6), as Steam does for "off-topic" review bombs.
 
 ### FR-T6b Crews across numbers
 - For case C, look at every other case D reported by any of C's accounts.

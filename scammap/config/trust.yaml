@@ -7,6 +7,7 @@ rate_limits:
 grouping:
   same_connection_window_h: 24     # same ip_prefix within this window = one person
   copy_paste_jaccard: 0.8          # near-identical notes = one voice
+  personal_copy_jaccard: 0.95      # two notes that both describe the claimed scam: this alike = one voice
   # A group behind 3+ accounts (shared Wi-Fi or shared words) is a ring. All rings on one
   # identifier fold into one coordinated actor, kept off the map, alerts and evidence.
   ring_min_accounts: 3
@@ -47,6 +48,10 @@ burst:                             # judged per account (each reporter's first r
   mass_min_accounts: 10
   mass_share: 0.8
   mass_mean_jaccard: 0.6
+  one_spot_max_span_h: 0           # one area starts a burst only if the wave spans <= this (0 = always)
+  fold_specific: false             # true = fold witnesses (own on-topic words or evidence) inside the window too
+  witness_own_connection: true     # a witness must not share its connection with another account here
+  hold_unconfirmed: true           # a flagged number that is not confirmed puts nothing on the map or alerts
 
 # Crews across numbers (the GSRank / CopyCatch idea): accounts that keep reporting the
 # same numbers together are one actor, even when each wave looks clean on its own.
