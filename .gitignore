@@ -1,0 +1,32 @@
+# Secrets: the licence private key and server secrets must never be committed
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+
+# Runtime data
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node / app builds
+node_modules/
+dist/
+scammap/app/android/app/build/
+*.apk
+*.aab
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

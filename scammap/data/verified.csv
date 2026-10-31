@@ -1,0 +1,20 @@
+type,value,name
+phone,1930,National Cybercrime Helpline
+phone,1909,TRAI Do Not Disturb
+phone,1800 1600,HDFC Bank customer care
+phone,1800 2600,HDFC Bank customer care
+phone,1800 1080,ICICI Bank customer care
+phone,1800 1234,State Bank of India customer care
+phone,1800 2100,State Bank of India customer care
+phone,1860 419 5555,Axis Bank customer care
+phone,1860 266 2666,Kotak Mahindra Bank customer care
+sender_id,HDFCBK,HDFC Bank SMS sender
+sender_id,ICICIB,ICICI Bank SMS sender
+sender_id,SBIINB,State Bank of India SMS sender
+sender_id,AXISBK,Axis Bank SMS sender
+sender_id,KOTAKB,Kotak Mahindra Bank SMS sender
+url,https://cybercrime.gov.in,National Cyber Crime Reporting Portal
+url,https://sancharsaathi.gov.in,Sanchar Saathi
+phone,+91 80 4100 2233,"Fresh Bakes, Indiranagar"
+phone,+91 80 2553 0190,Koramangala Pharmacy
+upi,freshbakes@okaxis,"Fresh Bakes, Indiranagar"
