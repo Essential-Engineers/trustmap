@@ -284,6 +284,15 @@ The actor's reports become `trusted = false` (excluded from map, alerts and evid
 
 Why sameness is required: the brief says real waves come from "many different, unrelated people writing in their own words". A real local wave of specific descriptions is never flagged, however fast it arrives.
 
+### FR-T6b Crews across numbers
+- For case C, look at every other case D reported by any of C's accounts.
+- D counts when **≥ 3** of C's accounts reported it (`lockstep.min_together`).
+- A **crew** is the set of C's accounts that appear like this on **≥ 1** other number (`lockstep.min_other_numbers`), when it has ≥ 3 accounts.
+- The crew folds into C's coordinated actor, whatever its notes say. Its reports become `trusted = false`.
+- When a report reveals a crew, the crew's other cases are re-scored in the same transaction, not on the next background pass.
+- Why: unrelated victims rarely report the same second number together, but a reused account pool does. Two people meeting again (pairs) stay independent.
+- `why` sign: `CREW`.
+
 ### FR-T7 Verdict
 Evaluated in order:
 1. Identifier is in `verified`: **`VERIFIED_BUSINESS`**. Its reports are stored but `trusted = false`, and each reporter gets `n_bad += 1`.

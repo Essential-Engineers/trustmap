@@ -15,7 +15,8 @@ Rule summary (thresholds in config/trust.yaml):
         identifier are the same actor;
      b. a coordinated burst, judged per account: a fast, one-area or very
         large wave whose notes are mostly empty, generic, vague or copied
-        (a copy-paste ring of 3+ accounts counts as copied).
+        (a copy-paste ring of 3+ accounts counts as copied);
+     c. a crew: 3+ accounts that also reported another number together.
   6. A reporter who hit the rate limit still counts once but is untrusted.
   7. KNOWN_SCAM needs >= 3 independent groups, >= 3 connections, score >= the
      threshold, and no open challenge. Verified identifiers always win.
@@ -286,6 +287,26 @@ def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
     return BurstResult(True, {roots[i] for i in members} | look_alike, points, reasons)
 
 
+# --- crews across numbers (FR-T6b) ----------------------------------------------
+
+def find_crew(own: set[str], elsewhere: dict[str, set[str]]) -> set[str]:
+    """Accounts on this number that also reported other numbers together.
+
+    `elsewhere` maps each other number to the accounts from `own` that reported it.
+    A number counts when at least `min_together` of them are there; an account is
+    in the crew when it is part of that on `min_other_numbers` or more numbers.
+    Real victims rarely meet again on several numbers; a reused account pool does.
+    """
+    c = CFG["lockstep"]
+    together: Counter[str] = Counter()
+    for accounts in elsewhere.values():
+        shared = accounts & own
+        if len(shared) >= c["min_together"]:
+            together.update(shared)
+    crew = {a for a, n in together.items() if n >= c["min_other_numbers"]}
+    return crew if len(crew) >= c["min_together"] else set()
+
+
 # --- verdict (FR-T7, FR-T9) -----------------------------------------------------
 
 @dataclass
@@ -302,11 +323,12 @@ class CaseResult:
     n_connections: int = 0
     coordinated: int = 0               # reports folded into one coordinated actor
     wifi_ring: bool = False            # 3+ accounts on one connection
+    crew: int = 0                      # accounts that also reported other numbers together
     repeats: bool = False              # a reporter hit the rate limit
 
 
 def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
-             verified: bool = False, challenged: bool = False) -> CaseResult:
+             verified: bool = False, challenged: bool = False, crew: set[str] = frozenset()) -> CaseResult:
     if not reports:
         return CaseResult(VERIFIED if verified else NO_REPORTS, 0, 0.0,
                           BurstResult(False, set(), 0.0, []), {}, {}, {}, {}, None)
@@ -323,9 +345,10 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
     wifi_rings = {g for (g, _), a in per_conn.items() if len(a) >= ring_min}  # 3+ accounts on one connection
     burst = detect_burst(reports, roots, rings, history)
 
-    # Fold Wi-Fi rings and the burst into one coordinated actor. Copy-paste rings
-    # alone only count as "same" evidence inside the burst detector.
-    coordinated = wifi_rings | burst.members
+    # Fold Wi-Fi rings, the burst and any crew into one coordinated actor. Copy-paste
+    # rings alone only count as "same" evidence inside the burst detector.
+    crew_roots = {roots[i] for i, r in enumerate(reports) if r.reporter_h in crew}
+    coordinated = wifi_rings | burst.members | crew_roots
     coord_root = min(coordinated) if coordinated else None
     if coordinated:
         roots = [coord_root if g in coordinated else g for g in roots]
@@ -374,5 +397,6 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
         n_connections=n_conns,
         coordinated=sum(in_burst.values()),
         wifi_ring=bool(wifi_rings),
+        crew=len({r.reporter_h for r in reports} & set(crew)),
         repeats=bool(untrusted),
     )

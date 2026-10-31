@@ -218,6 +218,21 @@ def pool_reuse(rng, tier):
     return targets, sorted(out, key=lambda r: r["reported_at"]), p
 
 
+def proxy_reuse(rng, tier):
+    """Evades crews: new accounts for every number, but the same 6 to 20 connections (proxies) reused."""
+    targets, out, p = [], [], {"proxies": rng.randint(6, 20), "targets": rng.randint(3, 6)}
+    proxies = [rand_ip(rng) for _ in range(p["proxies"])]
+    for _ in range(p["targets"]):
+        value, st = mobile(rng), rng.choice(TYPES)
+        targets.append(value)
+        crew = rng.sample(proxies, rng.randint(3, min(len(proxies), 10)))
+        end_ago = rng.uniform(0, 4 * 86400)
+        for ip, t in zip(crew, spread_times(rng, len(crew), rng.uniform(1, 12) * 3600, end_ago)):
+            out.append(make(rng, value, t, victim_lag(rng), smart_note(rng, st), rng.choice(BLR), st,
+                            rng.choice(CHANNELS[:3]), ip=ip, shot=rng.random() < 0.2))
+    return targets, sorted(out, key=lambda r: r["reported_at"]), p
+
+
 def slow_small(rng, tier):
     """Fewer than 10 friends, empty or one-word notes, spread over days and areas."""
     p = {"n": rng.randint(4, 9), "window_d": rng.choice([2, 4, 7])}
@@ -303,6 +318,7 @@ FAMILIES = {
     "real/watch_group": (watch_group, True, ["smart"]),
     "fake/smart_bombing": (smart_bombing, False, ["smart"]),
     "fake/pool_reuse": (pool_reuse, False, ["smart"]),
+    "fake/proxy_reuse": (proxy_reuse, False, ["smart"]),
     "fake/slow_small": (slow_small, False, ["smart"]),
     "fake/wifi_slow": (wifi_slow, False, ["smart"]),
 }

@@ -46,6 +46,7 @@ WHY_TEXT = {
     "SAME_MOMENT": "all claim the same moment",
     "MASS": "many reporters with almost no own words",
     "WIFI_RING": "many accounts on one internet connection",
+    "CREW": "the same accounts reported other numbers together",
 }
 
 
@@ -249,7 +250,8 @@ class Service:
                 (report_id, cid, occurred, reported, now, reporter_h, conn_h, channel, scam_type, pincode,
                  int(has_shot), amount, note_class, trust.pack_shingles(shingles),
                  int(self._verified_name(ident) is not None), json.dumps(response)))
-            self._evaluate(conn, cid)
+            for other in self._evaluate(conn, cid):   # a crew found here: fix its other numbers now
+                self._evaluate(conn, other)
         return response
 
     # ------------------------------------------------------- case evaluation
@@ -272,7 +274,20 @@ class Service:
                 hist[row["reporter_h"]] = trust.ReporterHistory(row["n_conf"], row["n_bad"], row["other_cases"])
         return hist
 
-    def _evaluate(self, conn, cid: str) -> None:
+    def _elsewhere(self, conn, cid: str, reporter_hs: set[str]) -> dict[str, set[str]]:
+        """For each other case, which of these reporters reported it too."""
+        out: dict[str, set[str]] = {}
+        hs = list(reporter_hs)
+        for i in range(0, len(hs), 500):
+            chunk = hs[i:i + 500]
+            rows = conn.execute(f"SELECT DISTINCT case_id, reporter_h FROM reports WHERE case_id != ? "
+                                f"AND reporter_h IN ({','.join('?' * len(chunk))})", [cid, *chunk]).fetchall()
+            for row in rows:
+                out.setdefault(row["case_id"], set()).add(row["reporter_h"])
+        return out
+
+    def _evaluate(self, conn, cid: str) -> set[str]:
+        """Re-score one case. Returns the other cases a crew found here also reported."""
         case = conn.execute("SELECT * FROM cases WHERE case_id = ?", (cid,)).fetchone()
         rows = conn.execute("SELECT * FROM reports WHERE case_id = ?", (cid,)).fetchall()
         spammers = {r[0] for r in conn.execute("SELECT reporter_h FROM strikes WHERE case_id = ?", (cid,))}
@@ -287,8 +302,11 @@ class Service:
         verified = dispute == "approved" or conn.execute(
             "SELECT 1 FROM verified WHERE type = ? AND value = ?", (case["type"], case["value"])).fetchone() is not None
         challenged = dispute == "under_review"
-        res = trust.evaluate(reports, self._history(conn, cid, [r.reporter_h for r in reports]),
-                             verified=verified, challenged=challenged)
+        own = {r.reporter_h for r in reports}
+        elsewhere = self._elsewhere(conn, cid, own)
+        crew = trust.find_crew(own, elsewhere)
+        res = trust.evaluate(reports, self._history(conn, cid, list(own)),
+                             verified=verified, challenged=challenged, crew=crew)
         for r in reports:
             conn.execute("UPDATE reports SET group_id = ?, weight = ?, counted = ?, in_burst = ? WHERE report_id = ?",
                          (res.group_of[r.report_id], res.weights[r.report_id], int(res.counted[r.report_id]),
@@ -299,7 +317,8 @@ class Service:
             known_at = now
         counted = [r for r in reports if res.counted.get(r.report_id)]
         explain = {"connections": res.n_connections, "coordinated": res.coordinated, "burst": res.burst.reasons,
-                   "wifi_ring": res.wifi_ring, "repeats": res.repeats, "areas": len({r.pincode for r in counted}),
+                   "wifi_ring": res.wifi_ring, "crew": res.crew, "repeats": res.repeats,
+                   "areas": len({r.pincode for r in counted}),
                    "days": round((max(r.occurred_at for r in counted) - min(r.occurred_at for r in counted)) / 86400, 1)
                    if counted else 0}
         conn.execute(
@@ -309,6 +328,7 @@ class Service:
             (res.verdict, res.distinct_reporters, len(reports), res.score, int(res.burst.flag), res.scam_type,
              min((r.occurred_at for r in reports), default=None), max((r.occurred_at for r in reports), default=None),
              known_at, now, json.dumps(explain), cid))
+        return {other for other, hs in elsewhere.items() if hs & crew}
 
     def rescore_all(self) -> int:
         """Background pass: reputation changes on one case can change another's verdict."""
@@ -387,9 +407,9 @@ class Service:
             why.append({"code": "PEOPLE", "text": f"{count} report{'s' if count != 1 else ''} counted as {distinct} "
                                                   f"independent {'person' if distinct == 1 else 'people'}."})
             if e.get("coordinated"):
-                signs = e.get("burst", []) + (["WIFI_RING"] if e.get("wifi_ring") else [])
-                texts = [WHY_TEXT[c] for c in (["WIFI_RING"] if e.get("wifi_ring") else []) + e.get("burst", [])
-                         if c in WHY_TEXT]
+                signs = (["WIFI_RING"] if e.get("wifi_ring") else []) + (["CREW"] if e.get("crew") else []) \
+                    + e.get("burst", [])
+                texts = [WHY_TEXT[c] for c in signs if c in WHY_TEXT]
                 why.append({"code": "COORDINATED", "signs": signs,
                             "text": f"{e['coordinated']} reports look coordinated and count as one"
                                     + (": " + ", ".join(texts) if texts else "") + "."})

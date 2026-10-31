@@ -298,6 +298,35 @@ def test_why_explains_verdicts_without_reporter_data(client, clock):
     assert "r_friend" not in text and "10.1." not in text
 
 
+def test_crew_reusing_accounts_on_a_second_number_folds_both(client, clock):
+    crew = [(f"r_crew_{uuid.uuid4().hex[:6]}", f"10.{i}.{random.randint(0, 255)}") for i in range(4)]
+    areas = ["560102", "400050", "110016", "500081"]
+    first, second = rand_mobile(), rand_mobile()
+    for i, (who, ip) in enumerate(crew):
+        client.post("/reports", json=report(clock, first, minutes_ago=3000 - i * 200, reporter=who, ip=ip,
+                                            note=PERSONAL[i], pincode=areas[i]))
+    assert lookup(client, first)["verdict"] == "KNOWN_SCAM"
+    for i, (who, ip) in enumerate(crew):
+        client.post("/reports", json=report(clock, second, minutes_ago=600 - i * 100, reporter=who, ip=ip,
+                                            note=PERSONAL[i + 4], pincode=areas[i]))
+    for num in (first, second):            # the earlier number is fixed at once, not on the next re-score
+        out = lookup(client, num)
+        assert out["verdict"] == "SUSPICIOUS" and out["distinct_reporters"] == 1
+        coord = next(w for w in out["why"] if w["code"] == "COORDINATED")
+        assert "CREW" in coord["signs"] and "r_crew" not in str(out["why"])
+
+
+def test_victims_meeting_again_in_pairs_stay_independent(client, clock):
+    shared = [(f"r_{uuid.uuid4().hex[:8]}", f"10.9.{i}") for i in range(2)]
+    nums = [rand_mobile(), rand_mobile()]
+    for k, num in enumerate(nums):
+        people = shared + [(f"r_{uuid.uuid4().hex[:8]}", f"10.8.{10 * k + i}") for i in range(2)]
+        for i, (who, ip) in enumerate(people):
+            client.post("/reports", json=report(clock, num, minutes_ago=900 - 200 * k - i * 30, reporter=who, ip=ip,
+                                                note=PERSONAL[(i + k) % 8], pincode=["560102", "400050"][i % 2]))
+    assert [lookup(client, n)["verdict"] for n in nums] == ["KNOWN_SCAM", "KNOWN_SCAM"]
+
+
 # --- dispute lifecycle ----------------------------------------------------------
 
 from conftest import ADMIN  # noqa: E402

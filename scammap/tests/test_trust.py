@@ -3,7 +3,7 @@ import random
 import uuid
 
 from trustmap.trust import (KNOWN_SCAM, SUSPICIOUS, VERIFIED, Report, ReporterHistory,
-                            evaluate, note_fingerprint)
+                            evaluate, find_crew, note_fingerprint)
 
 T0 = 1_793_400_000.0
 H = 3600
@@ -228,3 +228,22 @@ def test_bad_history_lowers_weight():
 def test_note_is_not_needed_after_fingerprint():
     cls, sh = note_fingerprint("Video call from fake police officer demanding money")
     assert cls == "personal" and sh and all(isinstance(x, int) for x in sh)
+
+
+# --- crews across numbers (FR-T6b) ----------------------------------------------
+
+def test_crew_needs_three_accounts_together_elsewhere():
+    a, b, c, d = rid(), rid(), rid(), rid()
+    assert find_crew({a, b, c, d}, {"other": {a, b, c}}) == {a, b, c}
+    assert find_crew({a, b, c, d}, {"x": {a, b}, "y": {b, c}, "z": {c, d}}) == set()   # pairs are normal
+    assert find_crew({a, b, c}, {}) == set()
+
+
+def test_crew_folds_into_one_actor_even_with_good_notes():
+    reports = [rep(T0 + i * 3 * H, note=PERSONAL[i], pincode=["560102", "560034", "560038", "560076"][i])
+               for i in range(4)]
+    assert evaluate(reports, {}).verdict == KNOWN_SCAM
+    crew = {r.reporter_h for r in reports[:3]}
+    res = evaluate(reports, {}, crew=crew)
+    assert res.verdict == SUSPICIOUS and res.distinct_reporters == 2 and res.crew == 3
+    assert not any(res.counted[r.report_id] for r in reports[:3])

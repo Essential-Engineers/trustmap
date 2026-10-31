@@ -144,6 +144,16 @@ This catches 40 friends with 40 different accounts on 40 different connections, 
 
 **Why sameness is required:** it protects real victims. A real local wave (8 neighbours called by the same scammer within 3 hours) is fast, in one area and full of first-time reporters. But those people write in their own words, so it's never flagged.
 
+### Layer 5b: crews across numbers
+The burst detector looks at one number at a time. A careful attacker can make each wave look clean: each account on its own connection, days apart, specific made-up stories. But they tend to reuse the same accounts on the next number.
+
+**Rule:** if 3 or more accounts on this number also reported another number together, they are a crew. The crew folds into the same coordinated actor as a burst or a Wi-Fi ring, whatever their notes say.
+- The idea comes from research on fake reviewer groups (GSRank, WWW 2012) and Facebook's lockstep detection (CopyCatch, WWW 2013). See `DETECTOR-RESEARCH.md`.
+- When a crew turns up, its earlier numbers are re-scored at once, so a number that was wrongly KNOWN_SCAM drops back straight away.
+- Pairs stay independent: two people who meet again on a second number is normal (a couple, two colleagues).
+- Real check: a gang rotating 3 to 5 numbers, with some victims called from two of them, still gets every number confirmed. So does a watch group of 3 neighbours who re-report every number their society shares (they fold into one voice, and the real victims still count).
+- Limit: new accounts for every number defeat it. The `proxy_reuse` family in the simulator measures that case.
+
 ### Layer 6: the verdict
 1. **On the verified list:** `VERIFIED_BUSINESS`, always, however many reports. Those reports don't count anywhere.
 2. **No accepted reports:** `NO_REPORTS`.
@@ -337,6 +347,7 @@ Generates hundreds of random variants per family and runs each through the real 
 - **smart:** attackers who know our rules, plus real cases that look like them:
   - smart bombing: 5 to 15 accounts, each on its own connection, days apart, city-wide, specific stories of the claimed type;
   - pool reuse: one pool of 6 to 20 accounts used against 3 to 6 numbers in turn;
+  - proxy reuse: new accounts for every number, but the same 6 to 20 connections;
   - slow small bombing: 4 to 9 friends, empty or one-word notes, over days;
   - slow Wi-Fi: accounts on 1 or 2 connections, spaced past the 24 h connection window;
   - real rotating gang: one gang uses 3 to 5 numbers, and a few victims are called from two of them;
@@ -401,13 +412,14 @@ It then loads the same world again **without** the tricks and compares. Any aler
 | Real, every note from one sentence template | hard | 61.7% KNOWN |
 | Real, 60 to 90% empty notes | hard | 70.3% KNOWN |
 | Smart bombing | smart | 100% KNOWN |
-| Pool reuse over several numbers | smart | 99.8% KNOWN |
+| Pool reuse over several numbers | smart | 21.0% KNOWN (was 99.8% before crews) |
+| Proxy reuse: new accounts per number, same connections | smart | 94.8% KNOWN |
 | Slow small bombing | smart | 92.0% KNOWN |
 | Slow Wi-Fi accounts | smart | 2.3% KNOWN, 10.3% on alerts or map |
-| Real rotating gang (per number) | smart | **99.9% KNOWN** |
+| Real rotating gang (per number) | smart | **99.7% KNOWN** |
 | Real watch group (per number) | smart | **100% KNOWN** |
 
-The smart tier is the bar for the next work. Smart bombing on a single number looks the same as a real scam from the data we're given. Pool reuse is the one we can catch, because the same accounts turn up together on several numbers.
+The smart tier is the bar for the next work. Smart bombing on a single number looks the same as a real scam from the data we're given. Pool reuse is caught by crews (layer 5b), because the same accounts turn up together on several numbers.
 
 **World test** (about 2,000 reports in one server, 5 seeds, 2 shuffled):
 - 0 of 30 tricks KNOWN in every run;
