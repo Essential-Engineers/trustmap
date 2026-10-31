@@ -53,12 +53,12 @@ class Runner:
         self.latency: list[float] = []
 
     def report(self, value, minutes_ago=30, reporter=None, ip_prefix=None, note="", pincode="560102",
-               id_type="phone", scam_type="digital-arrest"):
+               id_type="phone", scam_type="digital-arrest", shot=False, loss=0):
         body = {"report_id": "rep_" + uuid.uuid4().hex[:12], "occurred_at": t(minutes_ago + 20),
                 "reported_at": t(minutes_ago), "reporter_id": reporter or "r_" + uuid.uuid4().hex[:8],
                 "ip_prefix": ip_prefix or ip(), "channel": "Phone call", "scam_type": scam_type,
                 "identifier_type": id_type, "identifier_value": value, "pincode": pincode,
-                "locality": "", "city": "", "note": note, "has_screenshot": False, "amount_lost_inr": 0}
+                "locality": "", "city": "", "note": note, "has_screenshot": shot, "amount_lost_inr": loss}
         return self.c.post("/reports", json=body)
 
     def lookup(self, value, id_type="phone"):
@@ -158,6 +158,18 @@ def run(r: Runner) -> None:
                  note=random.choice(["", "", "scam", "fraud", "fake"]))
     out = r.lookup(num)
     r.check("S16 spread-out bombing not KNOWN", out["verdict"] != "KNOWN_SCAM", out["verdict"])
+
+    # S19 40 friends bomb a shop, and a third of them tick "screenshot" (some claim a loss): a tick box proves nothing
+    shop = f"+91 80 {random.randint(2000, 9999)} {random.randint(1000, 9999)}"
+    for i in range(40):
+        r.report(shop, minutes_ago=170 - i * 3, pincode="380015", note=random.choice(["", "scam", "fraud", "fake number"]),
+                 shot=i % 3 == 0, loss=random.choice([0, 2000]) if i % 3 == 0 else 0)
+    out = r.lookup(shop)
+    alerts = r.c.get("/alerts", params={"pincode": "380015"}).json()["alerts"]
+    on_map = [c for c in r.c.get("/map", params={"pincode": "380015", "radius_km": 1}).json()["clusters"]
+              if c["pincode"] == "380015"]
+    r.check("S19 bombers ticking screenshot", out["verdict"] != "KNOWN_SCAM" and not alerts and not on_map,
+            f"{out['verdict']} alerts={len(alerts)} map={len(on_map)}")
 
     # S17 Wi-Fi accounts and a spammer in quiet areas set off no alert and stay off the map
     num = mobile()
