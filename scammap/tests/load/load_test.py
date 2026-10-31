@@ -4,7 +4,7 @@ Loads --reports reports over many identifiers with --workers parallel senders,
 then runs lookups for --seconds (long enough to overlap the 30 s background
 re-score) and prints latency percentiles.
 
-    python tests/load/load_test.py --base http://127.0.0.1:8765 --reset
+    python tests/load/load_test.py --base http://127.0.0.1:8765 --reset [--pool 300]
 """
 from __future__ import annotations
 
@@ -34,12 +34,16 @@ def client(base: str) -> httpx.Client:
     return local.c
 
 
+PEOPLE: list[tuple[str, str]] = []      # --pool: a fixed set of people, like a tester reusing ids
+
+
 def body(value: str, minutes_ago: float, note: str, pincode: str) -> dict:
     now = dt.datetime.now(IST)
+    who, conn = random.choice(PEOPLE) if PEOPLE else ("r_" + uuid.uuid4().hex[:8], ip())
     return {"report_id": "rep_" + uuid.uuid4().hex[:12],
             "occurred_at": (now - dt.timedelta(minutes=minutes_ago + 10)).isoformat(timespec="seconds"),
             "reported_at": (now - dt.timedelta(minutes=minutes_ago)).isoformat(timespec="seconds"),
-            "reporter_id": "r_" + uuid.uuid4().hex[:8], "ip_prefix": ip(), "channel": "Phone call",
+            "reporter_id": who, "ip_prefix": conn, "channel": "Phone call",
             "scam_type": random.choice(["digital-arrest", "job-offer", "fake-kyc-link", "otp-call"]),
             "identifier_type": "phone", "identifier_value": value, "pincode": pincode,
             "note": note, "has_screenshot": False, "amount_lost_inr": 0}
@@ -73,7 +77,9 @@ def main() -> None:
     ap.add_argument("--reports", type=int, default=5000)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--seconds", type=int, default=45)
+    ap.add_argument("--pool", type=int, default=0, help="draw reporters from this many people (0 = fresh each)")
     args = ap.parse_args()
+    PEOPLE.extend(("r_" + uuid.uuid4().hex[:8], ip()) for _ in range(args.pool))
 
     if args.reset:
         httpx.post(args.base + "/admin/reset", timeout=30).raise_for_status()

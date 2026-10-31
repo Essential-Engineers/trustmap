@@ -53,7 +53,7 @@ We count **independent voices, not reports.** Anything coordinated counts as **o
 
 **How we tested it:** an attack simulator and a "judging day" world test, with fresh random data each run.
 - Every trick in the brief: **0% wrongly labelled a scam, 0% fake alerts.**
-- Real scams: **94 to 99% confirmed.**
+- Real scams: **99 to 100% confirmed** (campaigns, local waves, cases with only 3 or 4 victims).
 
 Full explanation, worked examples and limits: **[scammap/docs/DETECTOR.md](scammap/docs/DETECTOR.md)**.
 

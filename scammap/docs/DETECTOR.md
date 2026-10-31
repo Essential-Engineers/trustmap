@@ -170,7 +170,7 @@ The burst detector looks at one number at a time. A careful attacker can make ea
 3. **`KNOWN_SCAM` only if all hold:**
    - 3 or more independent groups;
    - 3 or more different connections (a coordinated actor counts as 1);
-   - score (sum of each group's strongest weight) of at least 1.3;
+   - score (sum of each group's strongest weight) of at least 1.0: three independent people, not all blank;
    - no open dispute.
 4. **Otherwise:** `SUSPICIOUS`.
 
@@ -183,7 +183,8 @@ The burst detector looks at one number at a time. A careful attacker can make ea
 | 2 | personal | 1.0 | SUSPICIOUS (masked) |
 | 3 | personal | 1.5 | KNOWN_SCAM |
 | 3 | 2 personal + 1 empty | 1.3 | KNOWN_SCAM |
-| 3 | generic | 1.05 | SUSPICIOUS |
+| 3 | generic ("scam", "fraud") | 1.05 | KNOWN_SCAM |
+| 3 | all empty | 0.9 | SUSPICIOUS |
 | 5 | empty, spread over days and areas | 1.5 | KNOWN_SCAM (too few for the "mass" rule) |
 | 40 | empty or generic, any timing | folded into 1 | SUSPICIOUS |
 
@@ -401,6 +402,7 @@ It then loads the same world again **without** the tricks and compares. Any aler
 | Hindi vowel signs were stripped, so Hindi notes looked shorter and more alike | | fixed |
 | Real campaigns and waves with about 40% empty notes flagged as bursts. Fixed by tuning sameness to 65% on random data. | 86% / 90% caught | 99% / 99% |
 | 3 real victims with one empty note fell just short. Fixed by setting the KNOWN score to 1.3. | 75% caught | 94% |
+| 3 real victims with mostly empty notes still fell short. Lowered the KNOWN score to 1.0 (3 empty notes, 0.9, stay SUSPICIOUS); no brief-tier trick moved. | 93% caught | 99% |
 | Real victims sounding alike merged as copy-paste. Fixed by raising the copy-paste threshold from 70% to 80%. | 34% caught (template notes) | 61% |
 
 **One change we tried and rejected:** ignoring look-alike notes when they are specific. It helped template-style real notes, but let 22% of combined attacks through.
@@ -415,19 +417,19 @@ It then loads the same world again **without** the tricks and compares. Any aler
 | All three on one number | brief | **0.0% KNOWN**, 0.0% on alerts or map |
 | Real campaign | brief | **100% KNOWN** |
 | Real local wave | brief | **100% KNOWN** |
-| Real, only 3 or 4 victims | brief | **93.3% KNOWN** |
+| Real, only 3 or 4 victims | brief | **99.3% KNOWN** |
 | Bombing with fabricated stories | hard | 5.3% KNOWN, 5.3% on alerts or map |
-| Fake accounts over 2 to 4 networks | hard | 1.7% KNOWN, 3.0% on alerts or map |
+| Fake accounts over 2 to 4 networks | hard | 2.3% KNOWN, 3.0% on alerts or map |
 | Two accounts reporting 6 to 20 times | hard | 0.0% KNOWN, 7.3% on alerts or map |
 | All three, hard variants | hard | 13.3% KNOWN, 13.3% on alerts or map |
 | Real, every note from one sentence template | hard | **74.0% KNOWN** |
-| Real, 60 to 90% empty notes | hard | **80.7% KNOWN** |
+| Real, 60 to 90% empty notes | hard | **85.3% KNOWN** |
 | Smart bombing | smart | 100% KNOWN |
-| Pool reuse over several numbers | smart | 26.6% KNOWN (was 99.8% before crews) |
-| Proxy reuse: new accounts per number, same connections | smart | 95.0% KNOWN |
-| Slow small bombing | smart | 92.0% KNOWN |
+| Pool reuse over several numbers | smart | 27.8% KNOWN (was 99.8% before crews) |
+| Proxy reuse: new accounts per number, same connections | smart | 99.5% KNOWN |
+| Slow small bombing | smart | 99.7% KNOWN |
 | Slow Wi-Fi accounts | smart | 2.3% KNOWN, 10.3% on alerts or map |
-| Real rotating gang (per number) | smart | **99.7% KNOWN** |
+| Real rotating gang (per number) | smart | **99.8% KNOWN** |
 | Real watch group (per number) | smart | **100% KNOWN** |
 
 Witnesses (layer 5) traded a little hard-tier strength for real victims: fabricated stories that happen to match the claimed type, plus a second spam account under the rate limit, can add up to 3 witnesses. Brief-tier tricks stay at 0%.

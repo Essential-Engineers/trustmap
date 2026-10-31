@@ -56,7 +56,7 @@ Core idea: count independent voices; fold anything coordinated into one actor.
 - **`KNOWN_SCAM`** requires all of:
   - ≥ 3 groups;
   - ≥ 3 distinct connections;
-  - score ≥ 1.3 (the coordinated actor counts as one group and one connection);
+  - score ≥ 1.0 (three independent people, not all blank; the coordinated actor counts as one group and one connection);
   - no open challenge.
 - **Verified list always gives `VERIFIED_BUSINESS`.**
 - **Disputes:**
@@ -97,7 +97,7 @@ scammap/
 - **Server complete and live:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com (Azure VM, `ssh trustmap`, deploy with `cd scammap && ./deploy/deploy.sh`).
   - All contract endpoints and `/license` are implemented; a 30-day licence is installed (`scammap/licenses/demo-long.json`).
 - **Tests:**
-  - `cd scammap && .venv/bin/pytest -q` (195 passing).
+  - `cd scammap && .venv/bin/pytest -q` (218 passing).
   - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (19/19 pass).
   - Load test: `.venv/bin/python tests/load/load_test.py --base <url> --reset` (5,000 reports, 16 clients). On the VM via Caddy, lookups take about 2 ms; from a laptop, network adds 50 to 300 ms.
   - Simulator: `.venv/bin/python tests/sim/simulate.py --n 300 --seed 11 --gate tests/sim/baseline.json` (exit 1 if any family is worse) and `tests/sim/world.py --seed 21 [--shuffle]`. Scorecard in `PROGRESS.md` section 4a.

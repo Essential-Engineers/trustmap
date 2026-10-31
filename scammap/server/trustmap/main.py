@@ -91,10 +91,13 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "OPTIONS"],
                        allow_headers=["Content-Type", "X-Admin-Key"])
 
+    def _no_constants(name):
+        raise ValueError(f"{name} is not JSON")
+
     async def json_body(request: Request):
-        try:
-            return json.loads(await request.body() or b"null")
-        except (ValueError, UnicodeDecodeError) as exc:
+        try:   # Infinity / NaN are not JSON; Python would accept them
+            return json.loads(await request.body() or b"null", parse_constant=_no_constants)
+        except (ValueError, UnicodeDecodeError, RecursionError) as exc:
             raise ApiError(400, "INVALID_JSON") from exc
 
     @app.get("/health")

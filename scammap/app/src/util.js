@@ -48,7 +48,7 @@ export function detectType(raw) {
     const domain = s.split('@').pop()
     return /\.[a-z]{2,}$/i.test(domain) ? null : 'upi' // name@okaxis, not an email address
   }
-  if (/^[+\d][\d\s\-().]{2,}$/.test(s)) return 'phone'
+  if (/^(tel:)?[+\d\u0966-\u096f][\d\u0966-\u096f\s\-().\u2013]{2,}$/i.test(s)) return 'phone' // also Hindi digits
   if (/^([a-z]{2}-)?[a-z0-9]{6}(-[pstg])?$/i.test(s) && /[a-z]/i.test(s)) return 'sender_id'
   if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s)) return 'url'
   return null

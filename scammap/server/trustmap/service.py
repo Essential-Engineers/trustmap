@@ -211,8 +211,8 @@ class Service:
         note = body.get("note") if isinstance(body.get("note"), str) else ""
         has_shot = bool(body.get("has_screenshot") is True)
         try:
-            amount = max(0, int(body.get("amount_lost_inr") or 0))
-        except (TypeError, ValueError):
+            amount = min(max(0, int(body.get("amount_lost_inr") or 0)), 10 ** 12)
+        except (TypeError, ValueError, OverflowError):
             amount = 0
 
         reporter_h, conn_h = h(reporter_id), h(ip_prefix)
@@ -275,15 +275,22 @@ class Service:
                 hist[row["reporter_h"]] = trust.ReporterHistory(row["n_conf"], row["n_bad"], row["other_cases"])
         return hist
 
-    def _elsewhere(self, conn, cid: str, reporter_hs: set[str]) -> dict[str, dict[str, float]]:
-        """For each other case, which of these reporters reported it too, and when they first did."""
+    def _elsewhere(self, conn, cid: str, own: dict[str, float]) -> dict[str, dict[str, float]]:
+        """For each other case sharing at least `min_together` of these reporters (the only ones that can
+        hold a crew; sharing is symmetric), which of them reported it and when they first did."""
         out: dict[str, dict[str, float]] = {}
-        hs = list(reporter_hs)
-        for i in range(0, len(hs), 500):
-            chunk = hs[i:i + 500]
-            rows = conn.execute(f"SELECT case_id, reporter_h, MIN(reported_at) AS t FROM reports WHERE case_id != ? "
-                                f"AND reporter_h IN ({','.join('?' * len(chunk))}) GROUP BY case_id, reporter_h",
-                                [cid, *chunk]).fetchall()
+        if len(own) < CFG["lockstep"]["min_together"]:
+            return out
+        hs = list(own)
+        marks = ",".join("?" * len(hs))
+        cands = [row[0] for row in conn.execute(
+            f"SELECT case_id FROM reports WHERE case_id != ? AND reporter_h IN ({marks}) "
+            f"GROUP BY case_id HAVING COUNT(DISTINCT reporter_h) >= ?", [cid, *hs, CFG["lockstep"]["min_together"]])]
+        for i in range(0, len(cands), 500):
+            chunk = cands[i:i + 500]
+            rows = conn.execute(f"SELECT case_id, reporter_h, MIN(reported_at) AS t FROM reports "
+                                f"WHERE case_id IN ({','.join('?' * len(chunk))}) AND reporter_h IN ({marks}) "
+                                f"GROUP BY case_id, reporter_h", [*chunk, *hs]).fetchall()
             for row in rows:
                 out.setdefault(row["case_id"], {})[row["reporter_h"]] = row["t"]
         return out
@@ -308,7 +315,7 @@ class Service:
         for r in reports:
             own[r.reporter_h] = min(own.get(r.reporter_h, r.reported_at), r.reported_at)
         history = self._history(conn, cid, list(own))
-        elsewhere = self._elsewhere(conn, cid, set(own))
+        elsewhere = self._elsewhere(conn, cid, own) if CFG["lockstep"]["enabled"] else {}
         crew: set[str] = set()
         candidates = trust.crew_candidates(own, elsewhere) if CFG["lockstep"]["enabled"] else []
         if candidates:                     # rare: only then count case sizes and all reporters
@@ -316,13 +323,17 @@ class Service:
             sizes = {row[0]: row[1] for row in conn.execute(
                 f"SELECT case_id, COUNT(DISTINCT reporter_h) FROM reports WHERE case_id IN ({marks}) GROUP BY case_id",
                 candidates)}
-            total = conn.execute("SELECT COUNT(*) FROM reports").fetchone()[0]
+            total = conn.execute("SELECT MAX(rowid) FROM reports").fetchone()[0] or 1   # ~all reports, no scan
             crew = trust.find_crew(own, elsewhere, sizes, {a: h.other_cases for a, h in history.items()}, total)
         res = trust.evaluate(reports, history, verified=verified, challenged=challenged, crew=crew)
-        for r in reports:
-            conn.execute("UPDATE reports SET group_id = ?, weight = ?, counted = ?, in_burst = ? WHERE report_id = ?",
-                         (res.group_of[r.report_id], res.weights[r.report_id], int(res.counted[r.report_id]),
-                          2 if res.crew_only.get(r.report_id) else int(res.in_burst[r.report_id]), r.report_id))
+        changed = []
+        for r, row in zip(reports, rows):          # write only what changed
+            new = (res.group_of[r.report_id], res.weights[r.report_id], int(res.counted[r.report_id]),
+                   2 if res.crew_only.get(r.report_id) else int(res.in_burst[r.report_id]))
+            if new != (row["group_id"], row["weight"], row["counted"], row["in_burst"]):
+                changed.append((*new, r.report_id))
+        conn.executemany("UPDATE reports SET group_id = ?, weight = ?, counted = ?, in_burst = ? WHERE report_id = ?",
+                         changed)
         now = self.clock()
         known_at = case["known_at"]
         if res.verdict == trust.KNOWN_SCAM and known_at is None:
@@ -340,6 +351,8 @@ class Service:
             (res.verdict, res.distinct_reporters, len(reports), res.score, int(res.burst.flag), res.scam_type,
              min((r.occurred_at for r in reports), default=None), max((r.occurred_at for r in reports), default=None),
              known_at, now, json.dumps(explain), cid))
+        if res.crew == json.loads(case["explain"] or "{}").get("crew", 0):
+            return set()                           # crew unchanged: its other numbers are already right
         return {other for other, hs in elsewhere.items() if crew.intersection(hs)}
 
     def rescore_all(self) -> int:
@@ -376,20 +389,24 @@ class Service:
             if challenged and verdict == trust.KNOWN_SCAM:      # never KNOWN while under review
                 verdict = trust.SUSPICIOUS
 
+        # Below the masking threshold, times are rounded down to the hour: the owner of the number must not
+        # be able to match an exact call time and area to one of the few people who reported it.
+        few = distinct < CFG["privacy"]["exact_times_from_reporters"]
+        when = (lambda ts: iso(ts - (ts + 19800) % 3600) if ts is not None else None) if few else iso   # IST hour
         evidence = []
         if case and count and not verified_name:
             for r in self.db.q("""SELECT occurred_at, channel, scam_type, pincode FROM reports
                                   WHERE case_id = ? AND counted = 1 ORDER BY occurred_at DESC LIMIT ?""",
                                (cid, CFG["evidence_items"])):
-                evidence.append({"occurred_at": iso(r["occurred_at"]), "channel": r["channel"],
+                evidence.append({"occurred_at": when(r["occurred_at"]), "channel": r["channel"],
                                  "scam_type": r["scam_type"], "pincode": r["pincode"]})
 
         out = {
             "verdict": verdict,
             "report_count": count,
             "distinct_reporters": distinct,
-            "first_seen": iso(case["first_seen"]) if case and count else None,
-            "last_seen": iso(case["last_seen"]) if case and count else None,
+            "first_seen": when(case["first_seen"]) if case and count else None,
+            "last_seen": when(case["last_seen"]) if case and count else None,
             "scam_type": case["scam_type"] if case and count else None,
             "display_value": display_value(ident.type, ident.value, distinct, verified=bool(verified_name)),
             "evidence": evidence,

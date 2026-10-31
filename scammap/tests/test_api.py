@@ -174,6 +174,19 @@ def test_two_reporters_masked_suspicious(client, clock):
     assert out["verdict"] == "SUSPICIOUS" and out["display_value"] == num[:2] + "XXXXX" + num[-3:]
 
 
+def test_few_reporters_get_hour_rounded_times(client, clock):
+    num = rand_mobile()
+    client.post("/reports", json=report(clock, num, minutes_ago=37, note=PERSONAL[0]))
+    out = lookup(client, num)
+    assert out["last_seen"].endswith(":00:00+05:30") and out["first_seen"] == out["last_seen"]
+    assert all(e["occurred_at"].endswith(":00:00+05:30") for e in out["evidence"])
+    for i in range(1, 4):                  # 3+ independent people: exact times, as in the brief's example
+        client.post("/reports", json=report(clock, num, minutes_ago=37 + i * 7, note=PERSONAL[i],
+                                            pincode=["400050", "110016", "500081"][i - 1]))
+    out = lookup(client, num)
+    assert out["distinct_reporters"] >= 3 and not out["last_seen"].endswith(":00:00+05:30")
+
+
 def test_upi_url_sender(client, clock):
     for i in range(3):
         client.post("/reports", json=report(clock, "Refund.Help@YBL", id_type="upi", minutes_ago=90 * i, note=PERSONAL[i]))

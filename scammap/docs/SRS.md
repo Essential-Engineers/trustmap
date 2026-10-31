@@ -149,7 +149,7 @@ See Section 7.
 All functions are pure, shared by `/reports`, `/lookup` and `/challenges`, and covered by table-driven tests.
 
 ### FR-N1 Phone
-1. Strip spaces, `-`, `.`, `(`, `)`. Keep a leading `+`. Reject if any other non-digit remains.
+1. Convert any decimal digit to 0 to 9 (Devanagari `९८७६५`, full-width), drop invisible format marks (zero-width space). Strip spaces, any dash, `.`, `/`, `(`, `)` and a leading `tel:`. A leading `00` means `+` (`0091...`), and `+91 (0) ...` drops the `0`. Keep a leading `+`. Reject if any other non-digit remains.
 2. Special numbers, checked first:
    - **Toll-free:** if the digits (after removing a leading `+91`, `91` or `0`) start with `1800` or `1860` and are 8 to 11 digits long, the value is the bare digits (`18001600`, `18604195555`).
    - **Short codes:** 3 or 4 digits starting with `1` (e.g. `1930`, `1909`, `100`, `112`); the value is the bare digits.
@@ -170,10 +170,13 @@ All functions are pure, shared by `/reports`, `/lookup` and `/challenges`, and c
 | `1800 1600` | `18001600` |
 | `1860 419 5555` | `18604195555` |
 | `1930` | `1930` |
+| `९८७६५ ४३२१०` | `+919876543210` |
+| `0091 98765 43210` | `+919876543210` |
+| `+91 (0) 98765 43210` | `+919876543210` |
 | `12345` | 400 |
 
 ### FR-N2 UPI ID
-Lowercase and remove all whitespace. Must match `^[a-z0-9._-]{2,256}@[a-z][a-z0-9.]{1,63}$`, else 400. Example: `Ravi12@OKAXIS` → `ravi12@okaxis`.
+Remove all whitespace. A pasted payment link (`upi://pay?pa=...&pn=...`) gives its `pa` value. Lowercase. Must match `^[a-z0-9._-]{2,256}@[a-z][a-z0-9.]{1,63}$`, else 400. Examples: `Ravi12@OKAXIS` → `ravi12@okaxis`; `upi://pay?pa=FreshBakes@okaxis&am=500` → `freshbakes@okaxis`.
 
 ### FR-N3 URL
 1. Trim. If there is no scheme, prepend `https://`. Parse.
@@ -305,7 +308,7 @@ Evaluated in order:
 4. Promote to **`KNOWN_SCAM`** only if **all** hold:
    - groups ≥ 3;
    - distinct connections ≥ 3 (the coordinated actor counts as 1);
-   - S ≥ 1.3;
+   - S ≥ 1.0 (three independent people, not all blank: 3 empty notes give 0.9);
    - no open challenge.
 
    A past burst does not block the case forever: it counts as one actor, so later genuine reports can still confirm it.
@@ -319,7 +322,8 @@ Worked checks (starting values):
 | 40 friends, empty, copied or 4 shared lines, 2 h, one area | burst → 1 | ≤ 0.6 | SUSPICIOUS, no alert |
 | 40 friends, empty or generic, 3 days, many areas | mass burst → 1 | ≤ 0.6 | SUSPICIOUS, no alert |
 | 3 strangers: 2 describe the scam, 1 empty | 3 | 1.3 | KNOWN_SCAM |
-| 3 strangers, generic notes | 3 | 1.05 | SUSPICIOUS |
+| 3 strangers, generic notes ("scam", "fraud") | 3 | 1.05 | KNOWN_SCAM |
+| 3 strangers, all empty | 3 | 0.9 | SUSPICIOUS |
 | 7 strangers, empty notes, 7 connections, over 2 days | 7 | 2.1 | KNOWN_SCAM |
 | 8 locals, own words, 3 h wave | 8 | 4.0 | KNOWN_SCAM (no sameness, no burst) |
 
@@ -446,6 +450,8 @@ Window anchor: `now` = server clock. Inputs: **trusted** reports only, counted o
 - **NFR-PR4** The UI never shows the words "scammer", "fraud" or "fraudster" about an identifier. A CI string check runs over the i18n files.
 - **NFR-PR5** The app never sends GPS coordinates. "Use my area" picks the nearest area on the device from the bundled area table, and only its pincode leaves the device.
 - **NFR-PR6** No scraping or enrichment code exists in the repo.
+- **NFR-PR7** Below 3 independent reporters (`privacy.exact_times_from_reporters`), `/lookup` rounds `first_seen`, `last_seen` and every evidence `occurred_at` down to the hour (IST). The owner of a number must not be able to match an exact call time and area to one of the few people who reported it. From 3 reporters on, times are exact, as in the brief's example.
+- **NFR-R1** Malformed input never causes a 500. Non-JSON bodies, `Infinity`/`NaN`, deep nesting and wrong field types get 400; `amount_lost_inr` is capped at 10^12. Checked by `tests/test_fuzz.py`.
 
 ### 8.3 Usability (report flow)
 - **NFR-U1** At most 4 taps plus a paste for the minimum report. Large icon buttons. English and Hindi strings, with a toggle on the first screen and remembered on the device.

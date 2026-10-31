@@ -29,6 +29,15 @@ PHONE_OK = [
     ("1860 419 5555", "18604195555"),
     ("1860 266 2666", "18602662666"),
     ("1800 180 1111", "18001801111"),
+    ("९८७६५ ४३२१०", "+919876543210"),              # Devanagari digits from a Hindi keyboard
+    ("+९१ ९८७६५४३२१०", "+919876543210"),
+    ("９８７６５４３２１０", "+919876543210"),             # full-width digits
+    ("0091 98765 43210", "+919876543210"),
+    ("+91 (0) 98765 43210", "+919876543210"),
+    ("tel:+919876543210", "+919876543210"),
+    ("98765–43210", "+919876543210"),                # en dash
+    ("98765\u200b43210", "+919876543210"),            # zero-width space from copy-paste
+    ("98765/43210", "+919876543210"),
     ("1930", "1930"),
     ("1909", "1909"),
     ("112", "112"),
@@ -39,10 +48,13 @@ PHONE_BAD = [
     "12345", "test", "", "   ", "98765", "987654321", "98765432101", "1234567890",
     "0000000000", "9999999999", "+1 415 555 0100", "+91 12345 67890", "abc9876543210",
     "9876543210x", "+91", "18", "1800", "180012345678", "19", "+1930",
+    "²⁹⁸⁷⁶⁵⁴³²¹⁰", "00", "0091", "+91 (0) 12345 67890",
 ]
 
 UPI_OK = [
     ("Ravi12@OKAXIS", "ravi12@okaxis"),
+    ("upi://pay?pa=FreshBakes@okaxis&pn=Fresh%20Bakes&am=500", "freshbakes@okaxis"),   # pasted QR payment link
+    ("UPI://pay?pn=x&pa=ravi12@ybl", "ravi12@ybl"),
     ("ravi12@okaxis", "ravi12@okaxis"),
     (" freshbakes @ okaxis ", "freshbakes@okaxis"),
     ("kyc.update@ybl", "kyc.update@ybl"),
@@ -50,7 +62,8 @@ UPI_OK = [
     ("a_b-c.d@okhdfcbank", "a_b-c.d@okhdfcbank"),
 ]
 
-UPI_BAD = ["ravi12", "@okaxis", "r@", "ravi@@okaxis", "ravi@1bank", "rä@okaxis", "test", "12345"]
+UPI_BAD = ["ravi12", "@okaxis", "r@", "ravi@@okaxis", "ravi@1bank", "rä@okaxis", "test", "12345",
+           "upi://pay?pn=nobody", "upi://pay?pa=notanid"]
 
 URL_OK = [
     ("http://www.sbi-kyc.in/pay?utm=sms", "https://sbi-kyc.in/pay"),
