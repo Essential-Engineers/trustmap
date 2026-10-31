@@ -80,6 +80,8 @@ class Database:
     def __init__(self, path: str):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        self._local = threading.local()     # per thread: a read-only connection, and whether a tx is open
         self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.lock = threading.RLock()
@@ -100,11 +102,31 @@ class Database:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     # -- helpers ------------------------------------------------------------
+    def _reader(self) -> sqlite3.Connection | None:
+        """This thread's read-only connection. WAL lets it read while a write transaction runs, so
+        lookups never queue behind the background re-score. None (use the locked main connection)
+        for in-memory databases and inside a transaction, which must see its own writes."""
+        if self.path == ":memory:" or getattr(self._local, "in_tx", False):
+            return None
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self.path, isolation_level=None)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA query_only=ON")
+            self._local.conn = conn
+        return conn
+
     def q(self, sql: str, params=()) -> list[sqlite3.Row]:
+        reader = self._reader()
+        if reader is not None:
+            return reader.execute(sql, params).fetchall()
         with self.lock:
             return self.conn.execute(sql, params).fetchall()
 
     def one(self, sql: str, params=()) -> sqlite3.Row | None:
+        reader = self._reader()
+        if reader is not None:
+            return reader.execute(sql, params).fetchone()
         with self.lock:
             return self.conn.execute(sql, params).fetchone()
 
@@ -167,7 +189,13 @@ class _Tx:
 
     def __enter__(self):
         self.db.lock.acquire()
-        self.db.conn.execute("BEGIN IMMEDIATE")
+        self.db._local.in_tx = True
+        try:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+        except BaseException:
+            self.db._local.in_tx = False
+            self.db.lock.release()
+            raise
         return self.db.conn
 
     def __exit__(self, exc_type, exc, _tb):
@@ -176,6 +204,7 @@ class _Tx:
         try:
             self.db.conn.execute("COMMIT" if keep else "ROLLBACK")
         finally:
+            self.db._local.in_tx = False
             self.db.lock.release()
         return False
 
