@@ -10,8 +10,10 @@ Rule summary (thresholds in config/trust.yaml):
   3. Near-identical notes (copy-paste) = one voice.
   4. Weight = reputation x note quality; a group counts its strongest report.
   5. A coordinated burst (fast or one-area wave of mostly new reporters with
-     empty, generic or similar notes) is merged into one actor and ignored for
-     the map and alerts.
+     empty, generic or similar notes, or a very large spread-out one) is merged
+     into one actor and ignored for the map and alerts.
+  5b. Groups behind 3+ accounts, or whose reporter hit the rate limit, count
+     as one person but are untrusted: ignored for the map and alerts.
   6. KNOWN_SCAM needs >= 3 groups, >= 3 connections, score >= 1.5, and no open
      challenge. Verified identifiers are always VERIFIED_BUSINESS.
 """
@@ -93,6 +95,7 @@ class Report:
     shingles: frozenset[int] = field(default_factory=frozenset)
     has_screenshot: bool = False
     amount_lost: int = 0
+    rate_limited: bool = False   # this reporter got 429 on this identifier (spam)
 
 
 @dataclass
@@ -222,6 +225,8 @@ def detect_burst(reports: list[Report], roots: list[int], weights: list[float],
     empty_share = sum(r.note_class in ("empty", "generic") for r in reps) / len(reps)
     mean_j = _mean_pairwise_jaccard([r.shingles for r in reps])
     sameness = empty_share >= b["sameness_empty_generic_share"] or mean_j >= b["sameness_mean_jaccard"]
+    mass = len(members) >= b["mass_min_groups"] and (empty_share >= b["mass_empty_generic_share"]
+                                                     or mean_j >= b["mass_mean_jaccard"])
     new_share = sum(all(history.get(reports[i].reporter_h, ReporterHistory()).other_cases == 0
                         for i in groups[g]) for g in members) / len(members)
     one_spot = len({reports[i].pincode for g in members for i in groups[g]}) == 1
@@ -239,7 +244,9 @@ def detect_burst(reports: list[Report], roots: list[int], weights: list[float],
     if no_harm:
         points += 0.5; reasons.append("no screenshots or losses")
 
-    flag = sameness and (burst or one_spot) and points >= b["min_points"]
+    if mass:
+        reasons.append("many reporters, almost no own words")
+    flag = sameness and (burst or one_spot or mass) and points >= b["min_points"]
     return BurstResult(flag, members if flag else set(), points, reasons)
 
 
@@ -285,11 +292,18 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
     n_conns = len(conns) + (1 if burst_root is not None else 0)
 
     in_burst = {r.report_id: burst.flag and roots[i] == burst_root for i, r in enumerate(reports)}
+    accounts: dict[int, set[str]] = {}
+    spam: set[int] = set()
+    for i, r in enumerate(reports):
+        accounts.setdefault(roots[i], set()).add(r.reporter_h)
+        if r.rate_limited:
+            spam.add(roots[i])
+    untrusted = {g for g, a in accounts.items() if len(a) >= CFG["grouping"]["untrusted_min_accounts"]} | spam
     first_in_group: dict[int, int] = {}
     for i in sorted(range(len(reports)), key=lambda i: reports[i].occurred_at):
         first_in_group.setdefault(roots[i], i)
-    counted = {r.report_id: (not verified) and (not in_burst[r.report_id]) and first_in_group[roots[i]] == i
-               for i, r in enumerate(reports)}
+    counted = {r.report_id: (not verified) and (not in_burst[r.report_id]) and roots[i] not in untrusted
+               and first_in_group[roots[i]] == i for i, r in enumerate(reports)}
 
     k = CFG["known_scam"]
     if verified:

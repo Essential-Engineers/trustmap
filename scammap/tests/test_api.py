@@ -110,6 +110,29 @@ def test_spam_six_times_429_and_one_person(client, clock):
     assert out["verdict"] != "KNOWN_SCAM" and out["distinct_reporters"] == 1
 
 
+def test_tricks_in_quiet_areas_set_off_no_alert(client, clock):
+    """Bonus: fake reports never set off an alert, even where every scam type is new."""
+    num, who = rand_mobile(), "r_spammer2"
+    for i in range(6):                                     # one person six times
+        client.post("/reports", json=report(clock, num, minutes_ago=50 - i * 8, reporter=who, note=PERSONAL[i],
+                                            pincode="226010", scam_type="job-offer"))
+    num = rand_mobile()
+    for i in range(22):                                    # 22 accounts on one Wi-Fi
+        client.post("/reports", json=report(clock, num, minutes_ago=60 - i * 2, ip="49.207.99",
+                                            note=random.choice(PERSONAL), pincode="700091"))
+    for p in ("226010", "700091"):
+        assert client.get("/alerts", params={"pincode": p}).json() == {"alerts": []}
+        assert client.get("/map", params={"pincode": p, "radius_km": 1}).json()["clusters"] == []
+    assert lookup(client, num)["distinct_reporters"] == 1
+
+
+def test_one_genuine_report_of_new_type_alerts(client, clock):
+    client.post("/reports", json=report(clock, rand_mobile(), pincode="682030", note=PERSONAL[0],
+                                        scam_type="sextortion"))
+    alerts = client.get("/alerts", params={"pincode": "682030"}).json()["alerts"]
+    assert [a["type"] for a in alerts] == ["NEW_TYPE"]
+
+
 def test_22_accounts_one_wifi(client, clock):
     num = rand_mobile()
     for i in range(22):

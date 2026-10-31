@@ -60,6 +60,11 @@ CREATE TABLE IF NOT EXISTS challenges (
     claimant_name TEXT NOT NULL, contact_email TEXT, proof_note TEXT,
     status TEXT NOT NULL, created_at REAL NOT NULL
 );
+-- A reporter (hashed) who got 429 on an identifier: their reports on it are untrusted.
+CREATE TABLE IF NOT EXISTS strikes (
+    case_id TEXT NOT NULL, reporter_h TEXT NOT NULL, at REAL NOT NULL,
+    PRIMARY KEY (case_id, reporter_h)
+);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -137,7 +142,7 @@ class Database:
     # -- reset (POST /admin/reset): reports and derived state only ------------
     def reset_reports(self) -> None:
         with self.tx():
-            for table in ("reports", "challenges", "cases"):
+            for table in ("reports", "challenges", "strikes", "cases"):
                 self.conn.execute(f"DELETE FROM {table}")
 
 
@@ -150,9 +155,11 @@ class _Tx:
         self.db.conn.execute("BEGIN IMMEDIATE")
         return self.db.conn
 
-    def __exit__(self, exc_type, *_):
+    def __exit__(self, exc_type, exc, _tb):
+        # An exception with commit=True (e.g. a 429 that records a strike) keeps the writes.
+        keep = exc_type is None or getattr(exc, "commit", False)
         try:
-            self.db.conn.execute("ROLLBACK" if exc_type else "COMMIT")
+            self.db.conn.execute("COMMIT" if keep else "ROLLBACK")
         finally:
             self.db.lock.release()
         return False

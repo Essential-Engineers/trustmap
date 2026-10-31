@@ -36,9 +36,9 @@ _IP6 = re.compile(r"^[0-9a-fA-F:]{2,39}$")
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str):
+    def __init__(self, status: int, code: str, commit: bool = False):
         super().__init__(code)
-        self.status, self.code = status, code
+        self.status, self.code, self.commit = status, code, commit
 
 
 def _secret() -> bytes:
@@ -168,7 +168,9 @@ class Service:
                 "SELECT COUNT(*) FROM reports WHERE reporter_h = ? AND case_id = ? AND reported_at BETWEEN ? AND ?",
                 (reporter_h, cid, reported - 86400, reported + 86400)).fetchone()[0]
             if same >= rl["same_reporter_same_identifier_per_24h"]:
-                raise ApiError(429, "RATE_LIMITED")
+                if conn.execute("INSERT OR IGNORE INTO strikes VALUES (?,?,?)", (cid, reporter_h, now)).rowcount:
+                    self._evaluate(conn, cid)
+                raise ApiError(429, "RATE_LIMITED", commit=True)
             any_id = conn.execute(
                 "SELECT COUNT(*) FROM reports WHERE reporter_h = ? AND reported_at BETWEEN ? AND ?",
                 (reporter_h, reported - 3600, reported)).fetchone()[0]
@@ -216,11 +218,13 @@ class Service:
     def _evaluate(self, conn, cid: str) -> None:
         case = conn.execute("SELECT * FROM cases WHERE case_id = ?", (cid,)).fetchone()
         rows = conn.execute("SELECT * FROM reports WHERE case_id = ?", (cid,)).fetchall()
+        spammers = {r[0] for r in conn.execute("SELECT reporter_h FROM strikes WHERE case_id = ?", (cid,))}
         reports = [trust.Report(
             report_id=r["report_id"], reported_at=r["reported_at"], occurred_at=r["occurred_at"],
             reporter_h=r["reporter_h"], conn_h=r["conn_h"], pincode=r["pincode"], scam_type=r["scam_type"],
             channel=r["channel"], note_class=r["note_class"], shingles=trust.unpack_shingles(r["note_shingles"]),
-            has_screenshot=bool(r["has_screenshot"]), amount_lost=r["amount_lost"]) for r in rows]
+            has_screenshot=bool(r["has_screenshot"]), amount_lost=r["amount_lost"],
+            rate_limited=r["reporter_h"] in spammers) for r in rows]
         verified = conn.execute("SELECT 1 FROM verified WHERE type = ? AND value = ?",
                                 (case["type"], case["value"])).fetchone() is not None
         challenged = conn.execute("SELECT 1 FROM challenges WHERE case_id = ? AND status = 'under_review'",

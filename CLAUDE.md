@@ -46,11 +46,12 @@ An Android app (Capacitor wrapper, built **last**) plus the same app as a mobile
 - **Groups (count as one person):** same reporter; same `ip_prefix` within 24 h; near-duplicate notes (shingle Jaccard ≥ 0.7).
 - **Weight:** reputation (new = 0.5) × note quality (empty 0.6, generic 0.7, short 0.85, personal 1.0). A group counts its max.
 - **Burst detector:** a wave of mostly new reporters with empty, generic or copied notes merges into one actor. Its reports are untrusted (excluded from map and alerts).
+- **Untrusted groups:** 3+ accounts in one group, or a reporter who got 429 on that identifier, still count as one person but stay off the map, alerts and evidence.
+- **Burst also fires on a "mass":** 10+ groups with 80%+ empty or generic notes, even when spread over days and areas.
 - **`KNOWN_SCAM`** requires all of:
   - ≥ 3 groups;
   - ≥ 3 distinct connections;
-  - score ≥ 1.5;
-  - no burst;
+  - score ≥ 1.5 (a flagged burst counts as one group and one connection);
   - no open challenge.
 - **Verified list always gives `VERIFIED_BUSINESS`.**
 
@@ -82,8 +83,9 @@ scammap/
 - **Server complete and live:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com (Azure VM, `ssh trustmap`, deploy with `cd scammap && ./deploy/deploy.sh`).
   - All contract endpoints and `/license` are implemented; a 30-day licence is installed (`scammap/licenses/demo-long.json`).
 - **Tests:**
-  - `cd scammap && .venv/bin/pytest -q` (154 passing).
-  - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (15/15 pass; lookup p95 about 47 ms).
+  - `cd scammap && .venv/bin/pytest -q` (159 passing).
+  - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (17/17 pass).
+  - Load test: `.venv/bin/python tests/load/load_test.py --base <url> --reset` (5,000 reports, 16 clients). On the VM via Caddy, lookups take about 2 ms; from a laptop, network adds 50 to 300 ms.
 - **Next:**
   1. Mobile web app in `scammap/app` (report screen with icons and Hindi, lookup, map, alerts, dispute, licence-expired screen).
   2. README.

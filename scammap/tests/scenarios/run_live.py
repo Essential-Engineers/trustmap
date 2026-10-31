@@ -151,6 +151,25 @@ def run(r: Runner) -> None:
     # S15 the bombing produced no alert in its area
     r.check("S15 bombing set off no alert", r.c.get("/alerts", params={"pincode": "560038"}).json()["alerts"] == [])
 
+    # S16 40 friends spread over 3 days and many areas, empty or generic notes
+    num = mobile()
+    for i in range(40):
+        r.report(num, minutes_ago=60 * 72 - i * 100, pincode=AREAS[i % len(AREAS)],
+                 note=random.choice(["", "", "scam", "fraud", "fake"]))
+    out = r.lookup(num)
+    r.check("S16 spread-out bombing not KNOWN", out["verdict"] != "KNOWN_SCAM", out["verdict"])
+
+    # S17 Wi-Fi accounts and a spammer in quiet areas set off no alert and stay off the map
+    num = mobile()
+    for i in range(6):
+        r.report(num, minutes_ago=50 - i * 8, reporter="r_spam_" + num, pincode="226010",
+                 note=PERSONAL[i], scam_type="sextortion")
+    num = mobile()
+    for i in range(22):
+        r.report(num, minutes_ago=60 - i * 2, ip_prefix="49.207.99", pincode="700091", note=random.choice(PERSONAL))
+    quiet = [r.c.get("/alerts", params={"pincode": p}).json()["alerts"] for p in ("226010", "700091")]
+    r.check("S17 tricks in quiet areas: no alert", quiet == [[], []], str(quiet))
+
     # S11/S13 spike + new type in an otherwise quiet area
     p = "380015"
     for d in range(2, 9):

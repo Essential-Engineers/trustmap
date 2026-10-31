@@ -104,6 +104,34 @@ def test_real_campaign_empty_notes_spread_out():
     assert evaluate(reports, {}).verdict == KNOWN_SCAM
 
 
+def test_40_friends_spread_over_days_and_areas_empty_notes():
+    areas = ["560102", "560038", "560034", "400050", "110016", "500081", "600020"]
+    words = ["", "", "scam", "fraud", "fake"]
+    reports = [rep(T0 + i * 2 * H, note=random.choice(words), pincode=areas[i % 7]) for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.burst.flag and res.verdict != KNOWN_SCAM and not any(res.counted.values())
+
+
+def test_real_campaign_twelve_strangers_spread_out_own_words():
+    areas = ["560102", "560038", "560034", "400050", "110016", "500081", "600020"]
+    reports = [rep(T0 + i * 5 * H, note=PERSONAL[i % 10] + f" (day {i})", pincode=areas[i % 7]) for i in range(12)]
+    res = evaluate(reports, {})
+    assert res.verdict == KNOWN_SCAM and not res.burst.flag
+
+
+def test_fake_account_group_and_spammer_are_untrusted():
+    conn = rid()
+    wifi = [rep(T0 + i * 120, conn=conn, note=random.choice(PERSONAL)) for i in range(22)]
+    assert not any(evaluate(wifi, {}).counted.values())
+    who = rid()
+    spam = [rep(T0 + i * 600, who, note=PERSONAL[i]) for i in range(2)]
+    for r in spam:
+        r.rate_limited = True
+    assert not any(evaluate(spam, {}).counted.values())
+    pair = [rep(T0 + i * 600, conn=conn, note=PERSONAL[i]) for i in range(2)]   # e.g. two people at home
+    assert sum(evaluate(pair, {}).counted.values()) == 1
+
+
 def test_verified_always_wins():
     reports = [rep(T0 + i * 3 * H, note=PERSONAL[i]) for i in range(10)]
     res = evaluate(reports, {}, verified=True)

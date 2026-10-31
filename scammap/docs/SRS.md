@@ -240,8 +240,10 @@ Limits use `reported_at` (falling back to the server time), kept in memory with 
 ### FR-T4 Groups (who is the same person)
 For each case, link two reports when any of these hold. Groups are the connected components (union-find).
 - (a) same `reporter_h`;
-- (b) same `conn_h` **and** `|occurred_at difference| ≤ 24 h`;
+- (b) same `conn_h` **and** `|reported_at difference| ≤ 24 h`;
 - (c) both notes non-empty **and** shingle Jaccard ≥ 0.7.
+
+**FR-T4d Untrusted groups.** A group behind ≥ 3 distinct `reporter_h` (fake accounts), or one whose reporter got a 429 on this identifier (spam, recorded as a hashed strike), still counts as one group for the verdict. Its reports are `trusted = false`, so they stay off the map, alerts and evidence.
 
 ### FR-T5 Report and group weight
 ```
@@ -257,11 +259,13 @@ Evaluated per case when it has ≥ 5 groups. Points:
 |---|---|
 | Burst: ≥ 60% of groups have their first report inside one 2-hour window | +1 |
 | Sameness: ≥ 50% of groups are `empty` or `generic`, **or** mean pairwise Jaccard between groups' notes ≥ 0.4 | +1 (**required**) |
-| New faces: ≥ 80% of groups' reporters have `n_reports ≤ 1` (this case only) | +1 |
+| New faces: ≥ 80% of groups' reporters have reported no other identifier | +1 |
 | One spot: all groups in a single pincode | +0.5 |
 | No harm: no group has a screenshot or an amount lost | +0.5 |
 
-`burst_flag = sameness AND (fast wave OR one spot) AND points ≥ 2.5`. Requiring a fast wave or a single area keeps a spread-out real campaign with empty notes from being flagged.
+`burst_flag = sameness AND (fast wave OR one spot OR mass) AND points ≥ 2.5`, where `mass` = ≥ 10 groups **and** (≥ 80% `empty` or `generic`, **or** mean pairwise Jaccard ≥ 0.6).
+- Requiring a fast wave, a single area or a mass of near-identical notes keeps a small spread-out real campaign with empty notes (for example 7 people) from being flagged.
+- `mass` catches 40 friends who spread their reports over days and areas.
 
 When `burst_flag` is set:
 - all groups first reported inside the burst window merge into **one** group, with W = the max of their weights;
@@ -327,7 +331,7 @@ Window anchor: `now` = server clock. Inputs: **trusted** reports only, counted o
   alert if recent >= NEW_TYPE_MIN_GROUPS and prior == 0
   ```
   `NEW_TYPE_MIN_GROUPS` defaults to 1 to match the brief literally. Set it to 2 if the organisers confirm it's allowed (PRD open question 2).
-- **FR-A3** Fake reports cannot alert by construction: burst reports, verified-identifier reports and 429/400 reports are never trusted, and a group counts once.
+- **FR-A3** Fake reports cannot alert by construction: burst reports, untrusted groups (FR-T4d), verified-identifier reports and 429/400 reports are never trusted, and a group counts once.
 
 ---
 
