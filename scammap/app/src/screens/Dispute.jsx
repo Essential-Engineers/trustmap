@@ -41,7 +41,7 @@ export default function Dispute({ go, initial = '', initialType }) {
 
   return (
     <div className="screen dispute">
-      <h2><Icon name="shield" /> {t('disp.title')}</h2>
+      <h2 className="title">{t('disp.title')}</h2>
       <p className="muted">{t('disp.sub')}</p>
       <IdentifierInput value={value} type={type} onChange={(v, ty) => { setValue(v); setType(ty) }} />
       <label className="label" htmlFor="d-name">{t('disp.name')}</label>

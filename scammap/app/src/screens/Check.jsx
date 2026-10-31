@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useT } from '../i18n.js'
-import { Icon, TYPE_ICON } from '../icons.jsx'
+import { Icon, Picture, Sign, TYPE_ICON } from '../icons.jsx'
 import { timeAgo } from '../util.js'
 import IdentifierInput from './IdentifierInput.jsx'
 
 const VERDICT = {
-  KNOWN_SCAM: { cls: 'v-known', icon: 'warn' },
-  SUSPICIOUS: { cls: 'v-susp', icon: 'warn' },
-  NO_REPORTS: { cls: 'v-none', icon: 'question' },
-  VERIFIED_BUSINESS: { cls: 'v-ok', icon: 'shield' },
+  KNOWN_SCAM: { cls: 'v-known' },
+  SUSPICIOUS: { cls: 'v-susp' },
+  NO_REPORTS: { cls: 'v-none' },
+  VERIFIED_BUSINESS: { cls: 'v-ok' },
 }
 
 export default function Check({ areas, go, initial = '', initialType }) {
@@ -19,6 +19,7 @@ export default function Check({ areas, go, initial = '', initialType }) {
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [multi, setMulti] = useState([])
 
   const check = async (v = value, ty = type) => {
     if (!v.trim()) return
@@ -34,6 +35,14 @@ export default function Check({ areas, go, initial = '', initialType }) {
     }
   }
 
+  // A pasted message with several identifiers: check them all at once, show the first in full.
+  const checkAll = async ({ ids }) => {
+    if (ids.length < 2) return setMulti([])
+    const found = await Promise.all(ids.slice(0, 6).map((id) =>
+      api.lookup(id.type, id.value).then((r) => ({ ...r, asked: id.value, type: id.type }), () => null)))
+    setMulti(found.filter(Boolean))
+  }
+
   useEffect(() => {
     if (initial) check(initial, initialType || 'phone')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -41,13 +50,25 @@ export default function Check({ areas, go, initial = '', initialType }) {
 
   return (
     <div className="screen check">
-      <h2>{t('check.title')}</h2>
+      <h2 className="title">{t('check.title')}</h2>
       <IdentifierInput value={value} type={type} autoFocus={!initial}
-        onChange={(v, ty) => { setValue(v); setType(ty); setResult(null) }} onSubmit={() => check()} />
+        onChange={(v, ty) => { setValue(v); setType(ty); setResult(null) }} onSubmit={() => check()} showPicks={false}
+        onMessage={(res) => { checkAll(res); check(res.ids[0].value, res.ids[0].type) }} />
       <button className="btn primary wide" disabled={busy || !value.trim()} onClick={() => check()}>
         <Icon name="search" /> {t('check.go')}
       </button>
       {error && <p className="error">{t(error)}</p>}
+      {multi.length > 1 && (
+        <div className="multi">
+          <span className="hint">{t('msg.checked')}</span>
+          {multi.map((m) => (
+            <button key={m.type + m.asked} className={`btn ${VERDICT[m.verdict].cls} ${result?.asked === m.asked ? 'on' : ''}`}
+              onClick={() => { setValue(m.asked); setType(m.type); setResult(m) }}>
+              <Sign verdict={m.verdict} size={28} /><span className="val">{m.display_value}</span><strong>{verdictTitle(m, t)}</strong>
+            </button>
+          ))}
+        </div>
+      )}
       {result && <Result r={result} areas={areas} go={go} />}
     </div>
   )
@@ -56,76 +77,89 @@ export default function Check({ areas, go, initial = '', initialType }) {
 function Result({ r, areas, go }) {
   const { t, lang } = useT()
   const v = VERDICT[r.verdict]
-  const n = r.distinct_reporters
-  const title =
-    r.verdict === 'KNOWN_SCAM' ? t('verdict.KNOWN_SCAM', { n })
-      : r.verdict === 'SUSPICIOUS' ? (n === 1 ? t('verdict.SUSPICIOUS.1') : t('verdict.SUSPICIOUS', { n }))
-        : r.verdict === 'VERIFIED_BUSINESS' ? t('verdict.VERIFIED_BUSINESS', { name: r.verified_name || '' })
-          : t('verdict.NO_REPORTS')
-  const areaName = (p) => areas.find((a) => a.pincode === p)?.locality || p
+  const title = verdictTitle(r, t)
+  const areaName  = (p) => areas.find((a) => a.pincode === p)?.locality || p
   const scamType = r.scam_type || 'other'
   const under = r.dispute?.status === 'under_review'
 
+  const warn = r.verdict === 'KNOWN_SCAM' || r.verdict === 'SUSPICIOUS'
+
   return (
     <article className={`result ${v.cls}`} aria-live="polite">
-      <div className="verdict">
-        <Icon name={v.icon} size={40} />
+      <header className="verdict">
+        <Sign verdict={r.verdict} size={68} />
         <div>
           <h3>{title}</h3>
           <p>{t(`verdict.${r.verdict}.sub`)}</p>
         </div>
-      </div>
-      <p className="value">{r.display_value}</p>
-      {under && <p className="badge review"><Icon name="clock" size={18} /> {t('dispute.badge')}</p>}
-      {under && r.dispute.contested && <p className="badge contested">{t('dispute.contested')}</p>}
+      </header>
+      <div className="result-body">
+        <p className="value">{r.display_value}</p>
+        {under && <p className="badge review"><Icon name="clock" size={18} /> {t('dispute.badge')}</p>}
+        {under && r.dispute.contested && <p className="badge contested">{t('dispute.contested')}</p>}
 
-      {r.verdict !== 'VERIFIED_BUSINESS' && r.verdict !== 'NO_REPORTS' && (
-        <section className="advice">
-          <h4><Icon name={TYPE_ICON[scamType] || 'question'} size={20} /> {t(`st.${scamType}`)}</h4>
-          <p>{t(`adv.${scamType}`)}</p>
-        </section>
-      )}
-      {r.verdict === 'NO_REPORTS' && <section className="advice"><p>{t('adv.other')}</p></section>}
+        {warn && (
+          <div className="dont">
+            <span><Icon name="close" size={18} /> {t('result.dont.pay')}</span>
+            <span><Icon name="close" size={18} /> {t('result.dont.otp')}</span>
+          </div>
+        )}
+        {warn && (
+          <section className="advice">
+            <span className="plate"><Picture type={scamType} size={56} /></span>
+            <p><b>{t(`st.${scamType}`)}.</b> {t(`adv.${scamType}`)}</p>
+          </section>
+        )}
+        {r.verdict === 'NO_REPORTS' && <section className="advice"><p>{t('adv.other')}</p></section>}
 
-      <details className="why">
-        <summary>{t('result.why')}</summary>
-        <ul>
-          {r.why.map((w, i) => <li key={i}>{whyText(w, r, t, lang)}</li>)}
-        </ul>
-      </details>
-
-      {r.evidence.length > 0 && (
-        <section className="recent">
-          <h4>{t('result.recent')}</h4>
+        <details className="why">
+          <summary>{t('result.why')}</summary>
           <ul>
-            {r.evidence.slice(0, 5).map((e, i) => (
-              <li key={i}>
-                <Icon name={TYPE_ICON[e.scam_type] || 'question'} size={18} />
-                <span>{t(`ch.${e.channel}`)} · {t(`st.${e.scam_type}`)} · {areaName(e.pincode)} · {timeAgo(e.occurred_at, t)}</span>
-              </li>
-            ))}
+            {r.why.map((w, i) => <li key={i}>{whyText(w, r, t, lang)}</li>)}
           </ul>
-        </section>
-      )}
+        </details>
 
-      <div className="result-actions">
-        {r.verdict !== 'VERIFIED_BUSINESS' && (
-          <button className="btn" onClick={() => go('report', { value: r.asked, type: r.type })}>
-            <Icon name="megaphone" size={20} /> {t('result.report')}
+        {r.evidence.length > 0 && (
+          <section className="recent">
+            <h4>{t('result.recent')}</h4>
+            <ul>
+              {r.evidence.slice(0, 5).map((e, i) => (
+                <li key={i}>
+                  <Icon name={TYPE_ICON[e.scam_type] || 'question'} size={18} />
+                  <span>{t(`ch.${e.channel}`)} · {t(`st.${e.scam_type}`)} · {areaName(e.pincode)} · {timeAgo(e.occurred_at, t)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <div className="result-actions">
+          <a className="btn primary" href="tel:1930"><Icon name="call" size={20} /> {t('result.call')}</a>
+          {r.verdict !== 'VERIFIED_BUSINESS' && (
+            <button className="btn" onClick={() => go('report', { value: r.asked, type: r.type })}>
+              <Icon name="megaphone" size={20} /> {t('result.report')}
+            </button>
+          )}
+          <a className="btn" href="https://cybercrime.gov.in" target="_blank" rel="noreferrer">
+            <Icon name="globe" size={20} /> {t('result.portal')}
+          </a>
+        </div>
+        {warn && !under && (
+          <button className="link-btn" onClick={() => go('dispute', { value: r.asked, type: r.type })}>
+            {t('result.mine')}
           </button>
         )}
-        <a className="btn" href="tel:1930"><Icon name="call" size={20} /> {t('result.call')}</a>
-        <a className="btn" href="https://cybercrime.gov.in" target="_blank" rel="noreferrer">
-          <Icon name="globe" size={20} /> {t('result.portal')}
-        </a>
       </div>
-      {r.verdict !== 'VERIFIED_BUSINESS' && r.verdict !== 'NO_REPORTS' && !under && (
-        <button className="link-btn" onClick={() => go('dispute', { value: r.asked, type: r.type })}>
-          {t('result.mine')}
-        </button>
-      )}
     </article>
   )
+}
+
+function verdictTitle(r, t) {
+  const n = r.distinct_reporters
+  return r.verdict === 'KNOWN_SCAM' ? t('verdict.KNOWN_SCAM', { n })
+    : r.verdict === 'SUSPICIOUS' ? (n === 1 ? t('verdict.SUSPICIOUS.1') : t('verdict.SUSPICIOUS', { n }))
+      : r.verdict === 'VERIFIED_BUSINESS' ? t('verdict.VERIFIED_BUSINESS', { name: r.verified_name || '' })
+        : t('verdict.NO_REPORTS')
 }
 
 // English: the server's own sentence. Hindi: the same reason from its code.

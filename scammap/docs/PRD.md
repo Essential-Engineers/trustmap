@@ -137,7 +137,7 @@ What a judge will hear when they ask "why wasn't this marked a scam?":
 
 The brief allows AI "to understand free-text reports", but the rules must be our own and explainable. So:
 - **Trust rules, lookup, map, alerts:** deterministic. They are fast, testable and explainable.
-- **Optional app helper (stretch):** "Paste the SMS you got". This extracts the identifier and suggests a channel and scam type. Regex first; an LLM only if time allows, with personal data redacted before any external call.
+- **App helper (built):** "Paste the scam message" on the Report and Check screens. Pattern matching on the phone finds every phone number, UPI ID (including `upi://pay` links), link and SMS sender, and suggests the channel and scam type. Several identifiers: Report offers them as choices; Check checks them all. The message never leaves the phone and never becomes the report's note (copied messages would make real victims look like copy-paste). No LLM: regex covers it, and an external call would send message text off the phone.
 
 ## 8. Privacy requirements (disqualification-level)
 1. Never store or show a reporter's name, phone number or exact location; save the area code only. `reporter_id` and `ip_prefix` are stored only as keyed hashes.

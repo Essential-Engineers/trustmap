@@ -49,13 +49,46 @@ We count **independent voices, not reports.** Anything coordinated counts as **o
 - **Copy-pasted descriptions** are one voice.
 - **A coordinated wave** is one actor: many unproven accounts with empty, vague or copied notes, arriving fast, from one area, or in a mass. It's kept off the map and alerts.
 - **Descriptions that say how the scam worked** count more than "scam" or "fraud". A reporter whose earlier reports were confirmed counts more than a new one.
-- **`KNOWN_SCAM` needs** 3 or more independent people on 3 or more connections. Verified numbers always win.
+- **The same accounts turning up together on other numbers** (a reused account pool) are one crew.
+- **`KNOWN_SCAM` needs** 3 or more independent people on 3 or more connections, not all with empty notes. Verified numbers always win.
 
 **How we tested it:** an attack simulator and a "judging day" world test, with fresh random data each run.
 - Every trick in the brief: **0% wrongly labelled a scam, 0% fake alerts.**
 - Real scams: **99 to 100% confirmed** (campaigns, local waves, cases with only 3 or 4 victims).
 
 Full explanation, worked examples and limits: **[scammap/docs/DETECTOR.md](scammap/docs/DETECTOR.md)**.
+
+**See it live in 30 seconds** (fresh random numbers, public API only, safe on the live server):
+```bash
+cd scammap && .venv/bin/python scripts/demo.py --base https://trsutmap-cyberforge.centralindia.cloudapp.azure.com
+```
+1. 40 friends bomb a real bakery: `SUSPICIOUS`, counted as 1 person, number masked, no alert.
+2. 7 unrelated victims: `KNOWN_SCAM`, counted as 7 people.
+3. 15 reports against the cybercrime helpline 1930: still `VERIFIED_BUSINESS`.
+
+## Questions we expect
+
+**Why wasn't the bakery labelled a scam?** The 40 reports arrived within 2 hours, from one area, with empty or one-word notes, from accounts with no confirmed reports. That is a coordinated wave, so all 40 count as one person. One person is below the 3 needed, so the number stays `SUSPICIOUS`, masked, and off the map and alerts. The lookup's `why` field says exactly this.
+
+**What stops someone making 20 accounts?** Accounts on one connection are one person. Accounts spread over networks but behaving alike (a fast wave, the same empty or copied notes) fold into one actor. Accounts reused across several numbers are a crew. In the simulator, fake accounts over 2 to 4 networks reach `KNOWN_SCAM` 2.3% of the time.
+
+**What if the friends tick "screenshot" or write long stories?** A screenshot or loss is a tick box, so it never proves independence. A long story only counts as a witness if it is on topic for the scam type picked: a bakery complaint filed as "digital arrest" is not. Bombing where up to half the friends tick "screenshot": 0%.
+
+**Why not machine learning?** There is no labelled data, the brief wants rules we can explain, and every verdict here comes with its reasons. The rules are fixed weights and thresholds in `scammap/config/trust.yaml`.
+
+**How do you know the thresholds are right?** We measured them:
+- 21 kinds of fake and real cases, 300 random scenarios each;
+- a world test with about 2,000 reports in one server;
+- a test where the tester reuses a fixed pool of people;
+- 19 live scenarios on the server.
+
+A regression gate fails the build if any family gets worse. Tuning is never done on fixed numbers.
+
+**How do you protect real businesses?** The verified list always wins. Numbers stay masked below 3 independent people. Wording says "reported", never "scammer". The owner can dispute: the number is held below `KNOWN_SCAM` for up to 7 days while an admin reviews it.
+
+**Can a scammer dispute their own number to hide it?** For up to 7 days. Each number gets one dispute. If 3 new people report it during the review, it is shown as contested. The admin can reject it at once.
+
+**What still gets through?** A patient attacker with several networks, fresh accounts and believable, specific stories looks the same as real victims in the data a report carries. Nobody can separate a perfect imitation using report fields alone. We make it costly (3 or more networks, 3 or more distinct believable stories, no reuse), cap it at a soft "reported by N people" label, and leave the dispute route open. In production, human review would be the next layer.
 
 ## Licence
 
@@ -114,7 +147,7 @@ cd scammap
 .venv/bin/pytest -q                                         # unit and API tests
 .venv/bin/python tests/sim/simulate.py --n 300 --seed 11    # attack simulator scorecard
 .venv/bin/python tests/sim/world.py --seed 21 --shuffle     # everything in one server
-.venv/bin/python tests/scenarios/run_live.py --base <url>   # 18 scenarios against a live server
+.venv/bin/python tests/scenarios/run_live.py --base <url>   # 19 scenarios against a live server
 ```
 
 ## Layout

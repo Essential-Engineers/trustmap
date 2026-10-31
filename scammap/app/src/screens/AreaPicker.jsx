@@ -19,7 +19,7 @@ export default function AreaPicker({ areas, current, onPick, onCancel }) {
   return (
     <div className="screen picker">
       <div className="row between">
-        <h2><Icon name="pin" /> {t('area.pick')}</h2>
+        <h2 className="title">{t('area.pick')}</h2>
         {onCancel && <button className="icon-btn" onClick={onCancel} aria-label="Close"><Icon name="close" /></button>}
       </div>
       <p className="muted">{t('area.why')}</p>

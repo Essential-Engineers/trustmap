@@ -45,7 +45,7 @@ export function Icon({ name, size = 24, className = '', label }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="2.1"
       strokeLinecap="round"
       strokeLinejoin="round"
       role={label ? 'img' : undefined}
@@ -66,4 +66,75 @@ export const TYPE_ICON = {
   'courier-customs': 'box', 'job-offer': 'briefcase', 'lottery-prize': 'gift', 'loan-app-harassment': 'wallet',
   'electricity-disconnection': 'bolt', 'fake-customer-care': 'headset', 'otp-call': 'key', 'sextortion': 'video',
   other: 'question',
+}
+
+// Scene pictures for scam types (semi-abstract with an action cue, after Medhi et al.): ink outline,
+// a soft fill (--tone) and an accent (--tone2). Read without reading; always shown with a label.
+const S = { stroke: 'currentColor', strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' }
+const PICS = {
+  'digital-arrest': <><rect x="20" y="14" width="24" height="40" rx="4" fill="var(--tone)" {...S} /><path d="M14 14L32 4l18 10z" fill="currentColor" /><rect x="16" y="13" width="32" height="5" fill="currentColor" /><circle cx="32" cy="10" r="2.2" fill="var(--tone2)" /><path d="M26 34h12M26 40h8M50 30c4 3 4 9 0 12M54 26c7 5 7 15 0 20" fill="none" {...S} /></>,
+  'courier-customs': <><path d="M8 18l22-10 22 10v26L30 54 8 44z" fill="var(--tone)" {...S} /><path d="M8 18l22 10 22-10M30 28v26" fill="none" {...S} /><path d="M19 13l22 10" stroke="currentColor" strokeWidth="4" /><circle cx="50" cy="40" r="11" fill="var(--tone2)" {...S} /><path d="M45.5 35h9M45.5 39h9M48 35c5 0 5 7 0 7l5 5" fill="none" {...S} strokeWidth="2" /></>,
+  'upi-refund-qr': <><rect x="6" y="6" width="34" height="34" fill="var(--paper-pic)" {...S} /><path d="M11 11h9v9h-9zM26 11h9v9h-9zM11 26h9v9h-9zM26 26h4v4h-4zM31 31h4v4h-4z" fill="currentColor" /><circle cx="46" cy="40" r="13" fill="var(--tone2)" {...S} /><path d="M40 35h12M40 40h12M43 35c7 0 7 9 0 9l7 6M14 50c6 4 14 4 20-2M30 44l4 4-5 2" fill="none" {...S} /></>,
+  'fake-kyc-link': <><rect x="4" y="10" width="40" height="28" rx="3" fill="var(--tone)" {...S} /><circle cx="15" cy="22" r="5" fill="currentColor" /><path d="M8 33c2-5 12-5 14 0M26 19h12M26 25h9" fill="none" {...S} /><path d="M40 44a6 6 0 0 1 0-8l5-5a6 6 0 0 1 8 8l-3 3M50 38a6 6 0 0 1 0 8l-5 5a6 6 0 0 1-8-8l3-3" fill="none" {...S} strokeWidth="3" /></>,
+  'otp-call': <><rect x="8" y="6" width="24" height="44" rx="4" fill="var(--tone)" {...S} /><rect x="30" y="14" width="30" height="18" rx="4" fill="var(--paper-pic)" {...S} /><path d="M36 23h.01M42 23h.01M48 23h.01M54 23h.01" {...S} strokeWidth="4" /><path d="M36 32l-4 6 9-6" fill="var(--paper-pic)" {...S} /><circle cx="38" cy="45" r="5" fill="var(--tone2)" {...S} /><path d="M43 45h14M51 45v5M56 45v4" fill="none" {...S} /></>,
+  'job-offer': <><rect x="6" y="18" width="38" height="28" rx="3" fill="var(--tone)" {...S} /><path d="M18 18v-6h14v6M6 30h38" fill="none" {...S} /><circle cx="50" cy="22" r="8" fill="var(--tone2)" {...S} /><circle cx="54" cy="36" r="8" fill="var(--tone2)" {...S} /><circle cx="48" cy="48" r="7" fill="var(--tone2)" {...S} /></>,
+  'investment-group': <><path d="M4 8h40v26H18l-8 8v-8H4z" fill="var(--tone)" {...S} /><path d="M10 28l8-8 6 5 12-12M30 13h6v6" fill="none" {...S} /><ellipse cx="52" cy="48" rx="9" ry="3.5" fill="var(--tone2)" {...S} /><ellipse cx="52" cy="41" rx="9" ry="3.5" fill="var(--tone2)" {...S} /><ellipse cx="52" cy="34" rx="9" ry="3.5" fill="var(--tone2)" {...S} /></>,
+  'lottery-prize': <><rect x="6" y="26" width="30" height="24" fill="var(--tone)" {...S} /><rect x="3" y="19" width="36" height="8" fill="var(--tone)" {...S} /><path d="M21 19v31M21 19c-3-8-12-8-10-2M21 19c3-8 12-8 10-2" fill="none" {...S} /><path d="M40 16l18 5-6 22-18-5z" fill="var(--tone2)" {...S} /><path d="M44 25h8M43.5 28.5h8M46 25c4 1 3 6-1 5l3 5" fill="none" {...S} strokeWidth="2" /></>,
+  'loan-app-harassment': <><rect x="6" y="8" width="24" height="44" rx="4" fill="var(--tone)" {...S} /><path d="M12 22h12M12 28h8M12 34h10" fill="none" {...S} /><path d="M34 6h24v18H44l-6 6v-6h-4z" fill="var(--tone2)" {...S} /><path d="M44 11v6M49 11v6M44 20.5h.01M49 20.5h.01" {...S} strokeWidth="3" /><circle cx="46" cy="44" r="9" fill="var(--paper-pic)" {...S} /><path d="M42 40h8M42 43.5h8M44 40c4 0 4 6 0 6l4 4" fill="none" {...S} strokeWidth="2" /></>,
+  'electricity-disconnection': <><path d="M22 6a14 14 0 0 1 8 25v7H14v-7A14 14 0 0 1 22 6z" fill="var(--tone2)" {...S} /><path d="M15 43h14M17 48h10M24 13l-5 9h7l-5 8" fill="none" {...S} /><path d="M36 22h24v18H48l-6 6v-6h-6z" fill="var(--tone)" {...S} /><path d="M42 28l12 6M54 28l-12 6" {...S} strokeWidth="3" /></>,
+  'fake-customer-care': <><circle cx="22" cy="26" r="11" fill="var(--tone)" {...S} /><path d="M8 26a14 14 0 0 1 28 0" fill="none" {...S} /><rect x="5" y="24" width="6" height="10" rx="2" fill="currentColor" /><rect x="33" y="24" width="6" height="10" rx="2" fill="currentColor" /><path d="M10 52c2-8 22-8 24 0" fill="var(--tone)" {...S} /><rect x="40" y="14" width="20" height="16" rx="2" fill="var(--paper-pic)" {...S} /><path d="M46 34h8M50 30v4M47 18l6 4-3 1 2 3" fill="none" {...S} /><path d="M44 42l12 0" stroke="var(--tone2)" strokeWidth="5" strokeLinecap="round" /></>,
+  'sextortion': <><rect x="4" y="12" width="40" height="32" rx="4" fill="var(--tone)" {...S} /><path d="M44 22l14-8v28l-14-8z" fill="var(--tone)" {...S} /><circle cx="24" cy="24" r="5" fill="currentColor" /><path d="M14 40c2-7 18-7 20 0" fill="currentColor" /><circle cx="12" cy="18" r="3" fill="var(--tone2)" /><path d="M40 52l4-8 4 8z" fill="var(--tone2)" {...S} strokeWidth="2" /></>,
+  other: <><path d="M6 8h42v30H22l-10 10V38H6z" fill="var(--tone)" {...S} /><path d="M21 18a6 6 0 1 1 8 5.6c-1.4.6-2 1.6-2 3v1M27 32.5v.3" fill="none" {...S} strokeWidth="3" /></>,
+}
+const TONES = {
+  'digital-arrest': ['#dfe3ea', '#f2b200'], 'courier-customs': ['#f1dcc0', '#ffffff'], 'upi-refund-qr': ['#ffffff', '#f2b200'],
+  'fake-kyc-link': ['#dfe3ea', '#f2b200'], 'otp-call': ['#dfe3ea', '#f2b200'], 'job-offer': ['#f1dcc0', '#f2b200'],
+  'investment-group': ['#d9eadf', '#f2b200'], 'lottery-prize': ['#f6d6d6', '#f2b200'], 'loan-app-harassment': ['#dfe3ea', '#f6d6d6'],
+  'electricity-disconnection': ['#dfe3ea', '#f2b200'], 'fake-customer-care': ['#f1dcc0', '#c41e24'], 'sextortion': ['#dfe3ea', '#c41e24'],
+  other: ['#dfe3ea', '#f2b200'],
+}
+
+export function Picture({ type, size = 64 }) {
+  const [tone, tone2] = TONES[type] || TONES.other
+  return (
+    <svg className="pic-svg" width={size} height={(size * 56) / 64} viewBox="0 0 64 56" aria-hidden="true"
+      style={{ '--tone': tone, '--tone2': tone2 }}>
+      {PICS[type] || PICS.other}
+    </svg>
+  )
+}
+
+// Verdict signs: shape + colour + words (WCAG 1.4.1). Stop octagon, caution triangle, empty circle, shield.
+export function Sign({ verdict, size = 64 }) {
+  if (verdict === 'KNOWN_SCAM') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="sign">
+        <polygon points="19,1 45,1 63,19 63,45 45,63 19,63 1,45 1,19" fill="#fff" />
+        <polygon points="20.5,5 43.5,5 59,20.5 59,43.5 43.5,59 20.5,59 5,43.5 5,20.5" fill="var(--stop)" />
+        <path d="M22 22l20 20M42 22L22 42" stroke="#fff" strokeWidth="6.5" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (verdict === 'SUSPICIOUS') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="sign">
+        <path d="M32 3L62 58H2z" fill="var(--caution)" stroke="#121417" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M32 22v17M32 47.5v.5" stroke="#121417" strokeWidth="6.5" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (verdict === 'VERIFIED_BUSINESS') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="sign">
+        <path d="M32 2l27 9v19c0 17-12 28-27 32C17 58 5 47 5 30V11z" fill="var(--safe)" stroke="#fff" strokeWidth="3.5" strokeLinejoin="round" />
+        <path d="M19 32l9 9 17-19" stroke="#fff" strokeWidth="6.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="sign">
+      <circle cx="32" cy="32" r="27" fill="none" stroke="var(--none)" strokeWidth="7" />
+      <path d="M20 32h24" stroke="var(--none)" strokeWidth="7" strokeLinecap="round" />
+    </svg>
+  )
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, setExpiredHandler } from './api.js'
 import { LangContext, translator } from './i18n.js'
-import { Icon } from './icons.jsx'
+import { Icon, Sign } from './icons.jsx'
 import { store } from './util.js'
 import AreaPicker from './screens/AreaPicker.jsx'
 import Check from './screens/Check.jsx'
@@ -84,10 +84,16 @@ export default function App() {
     return (
       <LangContext.Provider value={ctx}>
         <div className="onboard">
-          <div className="brand-big"><Icon name="shield" size={56} /><h1>TrustMap</h1><p>ट्रस्टमैप</p></div>
-          <h2><Icon name="lang" /> Choose your language / अपनी भाषा चुनें</h2>
-          <button className="big-choice" onClick={() => chooseLang('en')}>English</button>
-          <button className="big-choice" onClick={() => chooseLang('hi')}>हिंदी</button>
+          <div className="signs" aria-hidden="true">
+            {['KNOWN_SCAM', 'SUSPICIOUS', 'NO_REPORTS', 'VERIFIED_BUSINESS'].map((v) => <Sign key={v} verdict={v} size={44} />)}
+          </div>
+          <h1 className="wordmark">TRUSTMAP<span>ट्रस्टमैप</span></h1>
+          <p className="onboard-sub">Check before you pay. Warn people near you.<br />पैसे देने से पहले जाँचें।</p>
+          <h2 className="lang-q"><Icon name="lang" /> Choose your language / अपनी भाषा चुनें</h2>
+          <div className="lang-pick">
+            <button className="big-choice" onClick={() => chooseLang('hi')} lang="hi">हिंदी</button>
+            <button className="big-choice" onClick={() => chooseLang('en')}>English</button>
+          </div>
         </div>
       </LangContext.Provider>
     )
@@ -105,14 +111,15 @@ export default function App() {
   return (
     <LangContext.Provider value={ctx}>
       <header className="top">
-        <button className="brand" onClick={() => go('home')}><Icon name="shield" /> {t('app')}</button>
+        <button className="brand" onClick={() => go('home')} aria-label={t('app')}><i aria-hidden="true" />TRUSTMAP</button>
         <div className="top-actions">
-          <button className="chip" onClick={() => setPicking(true)}>
-            <Icon name="pin" size={18} /> {area ? area.locality : pincode}
+          <button className="top-btn" onClick={() => setPicking(true)}>
+            <Icon name="pin" size={16} /> {area ? area.locality : pincode}
           </button>
-          <button className="chip" onClick={() => chooseLang(lang === 'en' ? 'hi' : 'en')} aria-label="Language">
-            {lang === 'en' ? 'हिंदी' : 'EN'}
-          </button>
+          <div className="lang-toggle" role="group" aria-label="Language">
+            <button className={lang === 'en' ? 'on' : ''} onClick={() => chooseLang('en')}>EN</button>
+            <button className={lang === 'hi' ? 'on' : ''} onClick={() => chooseLang('hi')} lang="hi">हिं</button>
+          </div>
         </div>
       </header>
       <main>
@@ -125,7 +132,7 @@ export default function App() {
       <nav className="tabs">
         {TABS.map((tab) => (
           <button key={tab.id} className={screen.id === tab.id ? 'on' : ''} onClick={() => go(tab.id)}>
-            <Icon name={tab.icon} />
+            <Icon name={tab.icon} size={22} />
             <span>{t(`nav.${tab.id}`)}</span>
           </button>
         ))}
