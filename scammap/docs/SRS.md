@@ -107,12 +107,13 @@ Body:
 | Field | Rule |
 |---|---|
 | `report_count` | Accepted reports on the case (excludes 400/429) |
-| `distinct_reporters` | Number of groups after trust rules; a coordinated burst counts as 1 (FR-T6) |
+| `distinct_reporters` | Number of groups after trust rules; a coordinated actor counts as 1 (FR-T4d, FR-T6) |
 | `scam_type` | Most frequent type among trusted reports (ties: most recent) |
 | `display_value` | Masked per FR-P2 unless `distinct_reporters ≥ 3` or the verdict is `VERIFIED_BUSINESS` |
 | `evidence` | Up to 10 most recent trusted reports. **Only** `occurred_at`, `channel`, `scam_type`, `pincode`. Never reporter, IP, note or amount |
 | `first_seen`, `last_seen` | Min and max `occurred_at` over accepted reports; null for `NO_REPORTS` |
 | `verified_name` | Extra field, only for `VERIFIED_BUSINESS` |
+| `why` | Extra field: reasons behind the verdict as `{code, text}`, counts only (FR-T7b) |
 
 ### 2.4 `GET /map?pincode=&days=7&radius_km=2`
 - Defaults: `days = 7`, `radius_km = 2`. `days` ∈ 1..30 and `radius_km` ∈ (0, 50], else 400. If `pincode` is given and unknown, 400. If `pincode` is absent, return all areas.
@@ -225,25 +226,32 @@ Invalid identifier (FR-N), unknown area, unparseable or future time, or a missin
 Limits use `reported_at` (falling back to the server time), kept in memory with a database backstop.
 
 ### FR-T3 Note fingerprint and quality
-- The note is lowercased, whitespace collapsed, and the reported identifier's digits and characters removed. We then compute character 4-gram shingles, hashed to 32-bit, and keep the set. The raw note is discarded.
+- **Cleaning:** the note is lowercased and the reported identifier removed. Every character that is not a letter or a combining mark becomes a space, so Hindi words keep their vowel signs. Whitespace is collapsed.
+- **Fingerprint:** character 4-gram shingles of the cleaned text, hashed to 32-bit, kept as a set. The raw note is discarded.
+- **Specific:** a note is "specific" if it contains a word from `config/scam_words.yaml` (English, Hinglish and Hindi words for how scams work: police, parcel, OTP, KYC, link, refund, deposit, पुलिस, ओटीपी, ...). The list only grades quality; it never accepts or rejects a report.
 - `note_class` and quality multiplier `q`:
 
   | Class | Condition | q |
   |---|---|---|
   | `empty` | No text | 0.6 |
-  | `generic` | < 12 chars after cleaning, or in `config/generic_notes.yaml` (e.g. "scam", "fraud", "fake", "test", "धोखा", "फ्रॉड", "froud call") | 0.7 |
-  | `short` | 12 to 29 chars | 0.85 |
-  | `personal` | ≥ 30 chars | 1.0 |
-
-- Copy-paste detection uses Jaccard similarity of shingle sets (FR-T4c). Script-agnostic: it works for English, Hindi and Hinglish.
+  | `generic` | In `config/generic_notes.yaml`, < 12 chars, or 12 to 29 chars and not specific ("they cheated me") | 0.7 |
+  | `short` | 12 to 29 chars and specific ("fake police video call") | 0.85 |
+  | `vague` | ≥ 30 chars, not specific ("this shop is bad and the owner is rude") | 0.85 |
+  | `personal` | ≥ 30 chars and specific | 1.0 |
 
 ### FR-T4 Groups (who is the same person)
 For each case, link two reports when any of these hold. Groups are the connected components (union-find).
 - (a) same `reporter_h`;
 - (b) same `conn_h` **and** `|reported_at difference| ≤ 24 h`;
-- (c) both notes non-empty **and** shingle Jaccard ≥ 0.7.
+- (c) both notes non-empty **and** shingle Jaccard ≥ 0.8 (copy-paste).
 
-**FR-T4d Untrusted groups.** A group behind ≥ 3 distinct `reporter_h` (fake accounts), or one whose reporter got a 429 on this identifier (spam, recorded as a hashed strike), still counts as one group for the verdict. Its reports are `trusted = false`, so they stay off the map, alerts and evidence.
+**FR-T4d Rings.**
+- A **ring** is a group behind ≥ 3 distinct `reporter_h`.
+- A **Wi-Fi ring** has ≥ 3 distinct `reporter_h` on one `conn_h`.
+- All Wi-Fi rings on one identifier fold into one coordinated actor (FR-T6). This catches fake accounts spread over 2 to 4 networks.
+- A copy-paste ring only counts as "copied" evidence inside the burst detector. On its own it doesn't fold other groups, because real victims of one script can sound alike.
+
+**FR-T4e Spam.** A reporter who got a 429 on this identifier has a hashed strike recorded. Their group still counts once for the verdict, but its reports are `trusted = false` (off the map, alerts and evidence).
 
 ### FR-T5 Report and group weight
 ```
@@ -253,36 +261,38 @@ W(group)      = max w over its reports          # one person counts once
 ```
 
 ### FR-T6 Coordinated burst (bombing detector)
-Evaluated per case when it has ≥ 5 groups. Points:
+- **Judged per account:** each reporter's first report is one unit, so copy-paste grouping cannot hide how many accounts took part. Evaluated when a case has ≥ 5 accounts.
+- **Window:** the members are the accounts inside the busiest 2-hour window if that window holds ≥ 60% of accounts (a fast wave), otherwise all accounts.
 
-| Signal | Points |
+| Signal (over the members) | Points |
 |---|---|
-| Burst: ≥ 60% of groups have their first report inside one 2-hour window | +1 |
-| Sameness: ≥ 50% of groups are `empty` or `generic`, **or** mean pairwise Jaccard between groups' notes ≥ 0.4 | +1 (**required**) |
-| New faces: ≥ 80% of groups' reporters have reported no other identifier | +1 |
-| One spot: all groups in a single pincode | +0.5 |
-| No harm: no group has a screenshot or an amount lost | +0.5 |
+| Fast wave (as above) | +1 |
+| Sameness: ≥ 65% of accounts have an `empty`, `generic` or `vague` note or sit in a ring, **or** mean pairwise Jaccard ≥ 0.4 | +1 (**required**) |
+| No track record: ≥ 80% of reporters have no earlier confirmed report (`n_confirmed = 0`), however many numbers they reported | +1 |
+| One spot: all in a single pincode | +0.5 |
+| No harm: no screenshot or amount lost | +0.5 |
+| Types disagree: the most common named scam type covers < 50% of accounts | +0.5 |
+| Same moment: ≥ 60% of `occurred_at` within 10 minutes of the median | +0.5 |
 
-`burst_flag = sameness AND (fast wave OR one spot OR mass) AND points ≥ 2.5`, where `mass` = ≥ 10 groups **and** (≥ 80% `empty` or `generic`, **or** mean pairwise Jaccard ≥ 0.6).
-- Requiring a fast wave, a single area or a mass of near-identical notes keeps a small spread-out real campaign with empty notes (for example 7 people) from being flagged.
-- `mass` catches 40 friends who spread their reports over days and areas.
+`burst_flag = sameness AND (fast wave OR one spot OR mass) AND points ≥ 2.5`, where `mass` = ≥ 10 accounts **and** (≥ 80% same-style notes **or** mean pairwise Jaccard ≥ 0.6). `mass` catches 40 friends who spread their reports over days and areas. A small spread-out real campaign with empty notes is not flagged.
 
-When `burst_flag` is set:
-- all groups first reported inside the burst window merge into **one** group, with W = the max of their weights;
-- those reports become `trusted = false` (excluded from map and alerts);
-- each burst reporter gets `n_bad += 1`.
+When `burst_flag` is set, these fold into **one** coordinated actor (W = the max of their weights):
+- the window members;
+- every other account on the case with the same profile: a same-style note, no screenshot or loss, no track record, whenever it reported. Victims who describe the scam or bring evidence stay independent.
 
-Why sameness is required: the brief says real waves come from "many different, unrelated people writing in their own words". A real local wave of personal descriptions is never flagged, however fast it arrives.
+The actor's reports become `trusted = false` (excluded from map, alerts and evidence), and each of its reporters gets `n_bad += 1` on other cases.
+
+Why sameness is required: the brief says real waves come from "many different, unrelated people writing in their own words". A real local wave of specific descriptions is never flagged, however fast it arrives.
 
 ### FR-T7 Verdict
 Evaluated in order:
 1. Identifier is in `verified`: **`VERIFIED_BUSINESS`**. Its reports are stored but `trusted = false`, and each reporter gets `n_bad += 1`.
 2. No accepted reports: **`NO_REPORTS`**.
-3. `S = Σ W(group)` over the case's groups, after burst merging.
+3. `S = Σ W(group)` over the case's groups, after folding.
 4. Promote to **`KNOWN_SCAM`** only if **all** hold:
    - groups ≥ 3;
-   - distinct connections ≥ 3 (a merged burst counts as 1);
-   - S ≥ 1.5;
+   - distinct connections ≥ 3 (the coordinated actor counts as 1);
+   - S ≥ 1.3;
    - no open challenge.
 
    A past burst does not block the case forever: it counts as one actor, so later genuine reports can still confirm it.
@@ -292,21 +302,49 @@ Worked checks (starting values):
 | Scenario | Groups | S | Result |
 |---|---|---|---|
 | 1 person × 6 | 1 | ≤ 0.6 | SUSPICIOUS (spam blocked) |
-| 22 accounts, one Wi-Fi, 1 h | 1 (rule b) | ≤ 0.6 | SUSPICIOUS |
-| 40 friends, empty or copied notes, 2 h, one area | burst → 1 | ≤ 0.6 | SUSPICIOUS, no alert |
-| 3 strangers, own words, 3 connections | 3 | 1.5 | KNOWN_SCAM |
+| 22 accounts, one Wi-Fi (or 3 networks), 1 h | 1 (ring) | ≤ 0.6 | SUSPICIOUS |
+| 40 friends, empty, copied or 4 shared lines, 2 h, one area | burst → 1 | ≤ 0.6 | SUSPICIOUS, no alert |
+| 40 friends, empty or generic, 3 days, many areas | mass burst → 1 | ≤ 0.6 | SUSPICIOUS, no alert |
+| 3 strangers: 2 describe the scam, 1 empty | 3 | 1.3 | KNOWN_SCAM |
+| 3 strangers, generic notes | 3 | 1.05 | SUSPICIOUS |
 | 7 strangers, empty notes, 7 connections, over 2 days | 7 | 2.1 | KNOWN_SCAM |
-| 8 locals, own words, 3 h wave | 8 | 4.0 | KNOWN_SCAM (sameness absent, no burst flag) |
+| 8 locals, own words, 3 h wave | 8 | 4.0 | KNOWN_SCAM (no sameness, no burst) |
+
+**FR-T7b Explanation.** `/lookup` adds `why`: a list of `{code, text}` built from counts only, never reporter data. The app translates the code.
+- Codes: `VERIFIED`, `NO_REPORTS`, `PEOPLE`, `COORDINATED` (with `signs`, the burst signal codes), `REPEATS`, `UNDER_REVIEW`, `CONFIRMED`, `NEED_MORE`, `LITTLE_DETAIL`.
 
 ### FR-T8 Reputation (derived, not counters)
 - Reputation is recomputed from stored reports at evaluation time, always excluding the case being evaluated:
-  - `n_confirmed` = other cases currently `KNOWN_SCAM` where the reporter was not in a burst **and** their report reached the server before the case was first confirmed (`received_at ≤ known_at`). Piling onto an already-confirmed scam earns nothing.
-  - `n_bad` = other cases where the reporter was in a burst or reported a verified identifier.
-  - `other_cases` = number of other identifiers they reported (used for "new faces").
+  - `n_confirmed` = other cases currently `KNOWN_SCAM` where the reporter was not in a coordinated actor **and** their report reached the server before the case was first confirmed (`received_at ≤ known_at`). Piling onto an already-confirmed scam earns nothing.
+  - `n_bad` = other cases where the reporter was in a coordinated actor or reported a verified identifier.
 - **Re-score:** each `/reports` call re-scores its own case synchronously. A background task re-scores all cases every 30 s, so reputation changes propagate. After `/admin/reset` everything starts empty.
 
-### FR-T9 Challenges
-An open challenge sets `challenged = true` and caps the verdict at `SUSPICIOUS` (if it has reports) or `NO_REPORTS`. It does not change weights.
+### FR-T11 Robustness testing
+- **Attack simulator:** `tests/sim/simulate.py` generates random variants of every trick and of real scams and scores them per family. Each scenario uses fresh random identifiers and its own database.
+- **World test:** `tests/sim/world.py` loads 30 days of background reports, real campaigns, spike and new-type areas and all tricks into one server (in time order or shuffled). It then compares alerts and the map with and without the tricks.
+- Thresholds are tuned on these random distributions, never on fixed identifiers.
+
+### FR-T9 Disputes (challenges)
+One dispute per identifier. Its status moves `under_review` -> `approved` | `rejected` | `expired`.
+
+- **Filing** (`POST /challenges`, no login, per the brief): 201 `under_review`.
+  - Filing again while it's under review (or approved) returns the same dispute.
+  - After it was rejected or expired: 409 `CHALLENGE_CLOSED`. A number can't be disputed over and over.
+  - The server records how many independent people had reported it at filing time.
+- **Under review:**
+  - `challenged = true`, and the verdict is capped at `SUSPICIOUS` (or `NO_REPORTS`), as the brief requires. Weights don't change.
+  - Reports keep counting, and masking still follows `distinct_reporters`, so the warning stays visible.
+  - The dispute is **contested** when 3 or more new independent people report the number after filing (`dispute.contested`, `why` code `CONTESTED`).
+- **Review ends:**
+  - after 7 days (`disputes.review_days`) it **expires** and the normal verdict returns;
+  - or earlier by an admin decision:
+    - `approved`: the identifier is treated as verified, `VERIFIED_BUSINESS` with `verified_name` = claimant. Its reports are marked as reports about a verified business, so their reporters lose reputation.
+    - `rejected`: the normal verdict returns immediately.
+- **Admin review:** not part of the judges' contract, so it needs the `X-Admin-Key` header, matching env `ADMIN_KEY`. Without `ADMIN_KEY`: 503 `ADMIN_DISABLED`; wrong key: 401.
+  - `GET /admin/challenges[?status=]`: each dispute with claimant name, email, proof note, dates, and report counts at filing and now, the contested flag and `why`. No reporter data.
+  - `POST /admin/challenges/{challenge_id}` with `{"decision": "approve" | "reject", "note": "..."}`. 409 if the review is already closed.
+- **Lookup extras:** `dispute: {status, contested, review_ends}`. `why` codes: `UNDER_REVIEW`, `CONTESTED`, `DISPUTE_REJECTED`, `DISPUTE_EXPIRED`, and `VERIFIED` ("Verified after review").
+- **Proof is checked by a person** (GST record, shop listing, calling the number), never automatically: no external calls on the request path.
 
 ### FR-T10 No identifier-specific code
 No code path may compare against a literal identifier. The verified list is data loaded from `data/verified.csv`. A CI grep test fails the build if a phone, UPI ID, URL or sender pattern appears as a literal in `server/` outside the seed loader.
@@ -331,7 +369,7 @@ Window anchor: `now` = server clock. Inputs: **trusted** reports only, counted o
   alert if recent >= NEW_TYPE_MIN_GROUPS and prior == 0
   ```
   `NEW_TYPE_MIN_GROUPS` defaults to 1 to match the brief literally. Set it to 2 if the organisers confirm it's allowed (PRD open question 2).
-- **FR-A3** Fake reports cannot alert by construction: burst reports, untrusted groups (FR-T4d), verified-identifier reports and 429/400 reports are never trusted, and a group counts once.
+- **FR-A3** Fake reports cannot alert by construction: coordinated actors (FR-T4d, FR-T6), spam groups (FR-T4e), verified-identifier reports and 429/400 reports are never trusted, and a group counts once.
 
 ---
 
@@ -451,5 +489,5 @@ Window anchor: `now` = server clock. Inputs: **trusted** reports only, counted o
 | 6 Easy to report (15) | NFR-U1, NFR-U2, NFR-PR5 | Stopwatch sessions |
 | 7 Demo and code (10) | NFR-D2, FR-T10 | README dry run by a teammate who didn't write it |
 | Bonus verified (+3) | FR-T7.1 | S9 |
-| Bonus dispute (+2) | API 2.7, FR-T9 | S16 |
+| Bonus dispute (+2) | API 2.7, FR-T9 | S18 |
 | Bonus no fake alerts (+2) | FR-A3 | S15 |

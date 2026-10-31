@@ -6,6 +6,7 @@ query strings (which contain looked-up numbers) never reach the logs.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -28,8 +29,9 @@ LICENSE_EXEMPT = {"/health", "/license"}
 
 
 def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
-               clock=time.time, background: bool = True) -> FastAPI:
+               clock=time.time, background: bool = True, admin_key: str | None = None) -> FastAPI:
     db = Database(db_path or os.environ.get("DB_PATH", "trustmap.db"))
+    admin_key = admin_key if admin_key is not None else os.environ.get("ADMIN_KEY", "")
     service = Service(db, clock=clock)
     licenses = LicenseManager(db, public_key_b64, clock=clock)
     stop = threading.Event()
@@ -37,6 +39,7 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
     def rescore_loop():
         while not stop.wait(CFG["time"]["rescore_every_s"]):
             try:
+                service.expire_disputes()
                 service.rescore_all()
             except Exception:  # keep the loop alive; never log request data
                 log.exception("rescore failed")
@@ -73,7 +76,7 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
 
     # Added last = outermost, so CORS headers are also on 403/429 replies.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "OPTIONS"],
-                       allow_headers=["Content-Type"])
+                       allow_headers=["Content-Type", "X-Admin-Key"])
 
     async def json_body(request: Request):
         try:
@@ -108,6 +111,23 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
     @app.post("/challenges", status_code=201)
     async def challenges(request: Request):
         return service.challenge(await json_body(request))
+
+    # Dispute review (not part of the judges' contract, so it may need a key).
+    def require_admin(request: Request) -> None:
+        if not admin_key:
+            raise ApiError(503, "ADMIN_DISABLED")
+        if not hmac.compare_digest(request.headers.get("x-admin-key", "").encode(), admin_key.encode()):
+            raise ApiError(401, "UNAUTHORIZED")
+
+    @app.get("/admin/challenges")
+    def admin_challenges(request: Request, status: str | None = None):
+        require_admin(request)
+        return service.admin_disputes(status)
+
+    @app.post("/admin/challenges/{challenge_id}")
+    async def admin_decide(challenge_id: str, request: Request):
+        require_admin(request)
+        return service.admin_decide(challenge_id, await json_body(request))
 
     @app.get("/license")
     def get_license():

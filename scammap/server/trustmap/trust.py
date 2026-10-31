@@ -9,18 +9,22 @@ Rule summary (thresholds in config/trust.yaml):
   2. Same connection (ip_prefix) within 24 h = one person.
   3. Near-identical notes (copy-paste) = one voice.
   4. Weight = reputation x note quality; a group counts its strongest report.
-  5. A coordinated burst (fast or one-area wave of mostly new reporters with
-     empty, generic or similar notes, or a very large spread-out one) is merged
-     into one actor and ignored for the map and alerts.
-  5b. Groups behind 3+ accounts, or whose reporter hit the rate limit, count
-     as one person but are untrusted: ignored for the map and alerts.
-  6. KNOWN_SCAM needs >= 3 groups, >= 3 connections, score >= 1.5, and no open
-     challenge. Verified identifiers are always VERIFIED_BUSINESS.
+     Notes that describe how the scam worked count more than vague complaints.
+  5. Coordination is folded into ONE actor, ignored for the map and alerts:
+     a. Wi-Fi rings: 3+ accounts on one connection; all of them on one
+        identifier are the same actor;
+     b. a coordinated burst, judged per account: a fast, one-area or very
+        large wave whose notes are mostly empty, generic, vague or copied
+        (a copy-paste ring of 3+ accounts counts as copied).
+  6. A reporter who hit the rate limit still counts once but is untrusted.
+  7. KNOWN_SCAM needs >= 3 independent groups, >= 3 connections, score >= the
+     threshold, and no open challenge. Verified identifiers always win.
 """
 from __future__ import annotations
 
 import re
 import struct
+import unicodedata
 import zlib
 from collections import Counter
 from dataclasses import dataclass, field
@@ -34,30 +38,45 @@ GENERIC = {g.strip().lower() for g in yaml.safe_load((CONFIG_DIR / "generic_note
 
 KNOWN_SCAM, SUSPICIOUS, NO_REPORTS, VERIFIED = "KNOWN_SCAM", "SUSPICIOUS", "NO_REPORTS", "VERIFIED_BUSINESS"
 
-_NON_LETTER = re.compile(r"[\W\d_]+", re.UNICODE)
-
-
 # --- note fingerprint (FR-T3) ---------------------------------------------------
 
 def clean_note(note: str | None, identifier_value: str = "") -> str:
+    """Lower case, letters only. Keeps combining marks so Hindi words stay whole."""
     text = (note or "").lower()
     if identifier_value:
         text = text.replace(identifier_value.lower(), " ")
-    return " ".join(_NON_LETTER.sub(" ", text).split())
+    text = "".join(c if unicodedata.category(c)[0] in "LM" else " " for c in text)
+    return " ".join(text.split())
+
+
+SCAM_WORDS = tuple(" " + clean_note(w) for w in
+                   yaml.safe_load((CONFIG_DIR / "scam_words.yaml").read_text(encoding="utf-8")) if clean_note(w))
+
+
+def describes_scam(text: str) -> bool:
+    """True if a cleaned note names how a scam worked (config/scam_words.yaml)."""
+    padded = " " + text
+    return any(w in padded for w in SCAM_WORDS)
 
 
 def note_fingerprint(note: str | None, identifier_value: str = "") -> tuple[str, frozenset[int]]:
-    """Return (note_class, shingles). The raw note is not kept anywhere."""
+    """Return (note_class, shingles). The raw note is not kept anywhere.
+
+    Classes: empty; generic (stock word, very short, or short and vague);
+    short (short but names the scam); vague (long but names nothing about how
+    the scam worked); personal (long and specific).
+    """
     text = clean_note(note, identifier_value)
     q = CFG["note_quality"]
+    specific = describes_scam(text)
     if not text:
         cls = "empty"
     elif text in GENERIC or len(text) < q["short_min_chars"]:
         cls = "generic"
     elif len(text) < q["personal_min_chars"]:
-        cls = "short"
+        cls = "short" if specific else "generic"
     else:
-        cls = "personal"
+        cls = "personal" if specific else "vague"
     padded = f" {text} "
     shingles = frozenset(zlib.crc32(padded[i:i + 4].encode("utf-8")) for i in range(max(0, len(padded) - 3))) if text else frozenset()
     return cls, shingles
@@ -193,61 +212,78 @@ class BurstResult:
     flag: bool
     members: set[int]          # group roots that belong to the burst
     points: float
-    reasons: list[str]
+    reasons: list[str]         # codes, explained in service.WHY_TEXT
 
 
-def detect_burst(reports: list[Report], roots: list[int], weights: list[float],
+_NO_BURST = BurstResult(False, set(), 0.0, [])
+
+
+def _unproven(history: dict[str, ReporterHistory], reporter_h: str) -> bool:
+    """No earlier report that turned out right. Reporting many numbers is not a track record."""
+    return history.get(reporter_h, ReporterHistory()).n_confirmed == 0
+_SAME_NOTE = ("empty", "generic", "vague")
+
+
+def detect_burst(reports: list[Report], roots: list[int], rings: set[int],
                  history: dict[str, ReporterHistory]) -> BurstResult:
+    """Judge the wave per account (each reporter's first report), not per group,
+    so copy-paste grouping cannot hide how many accounts took part."""
     b = CFG["burst"]
-    groups: dict[int, list[int]] = {}
-    for i, g in enumerate(roots):
-        groups.setdefault(g, []).append(i)
-    if len(groups) < b["min_groups"]:
-        return BurstResult(False, set(), 0.0, [])
+    first: dict[str, int] = {}
+    for i in sorted(range(len(reports)), key=lambda i: reports[i].reported_at):
+        first.setdefault(reports[i].reporter_h, i)
+    units = sorted(first.values(), key=lambda i: reports[i].reported_at)
+    if len(units) < b["min_accounts"]:
+        return _NO_BURST
 
-    first = sorted((min(reports[i].reported_at for i in idx), g) for g, idx in groups.items())
     win = b["window_h"] * 3600
     best_lo, best_n, lo = 0, 0, 0
-    for hi in range(len(first)):
-        while first[hi][0] - first[lo][0] > win:
+    for hi in range(len(units)):
+        while reports[units[hi]].reported_at - reports[units[lo]].reported_at > win:
             lo += 1
         if hi - lo + 1 > best_n:
             best_lo, best_n = lo, hi - lo + 1
-    burst = best_n / len(first) >= b["window_share"]
-    members = {g for _, g in first[best_lo:best_lo + best_n]} if burst else set(groups)
-    if len(members) < b["min_groups"]:
-        return BurstResult(False, set(), 0.0, [])
+    fast = best_n / len(units) >= b["window_share"]
+    members = units[best_lo:best_lo + best_n] if fast else units
+    if len(members) < b["min_accounts"]:
+        return _NO_BURST
 
-    def rep_of(g: int) -> Report:          # strongest report of the group
-        return reports[max(groups[g], key=lambda i: weights[i])]
-
-    reps = [rep_of(g) for g in members]
-    empty_share = sum(r.note_class in ("empty", "generic") for r in reps) / len(reps)
+    reps = [reports[i] for i in members]
+    n = len(members)
+    same_share = sum(reports[i].note_class in _SAME_NOTE or roots[i] in rings for i in members) / n
     mean_j = _mean_pairwise_jaccard([r.shingles for r in reps])
-    sameness = empty_share >= b["sameness_empty_generic_share"] or mean_j >= b["sameness_mean_jaccard"]
-    mass = len(members) >= b["mass_min_groups"] and (empty_share >= b["mass_empty_generic_share"]
-                                                     or mean_j >= b["mass_mean_jaccard"])
-    new_share = sum(all(history.get(reports[i].reporter_h, ReporterHistory()).other_cases == 0
-                        for i in groups[g]) for g in members) / len(members)
-    one_spot = len({reports[i].pincode for g in members for i in groups[g]}) == 1
-    no_harm = not any(reports[i].has_screenshot or reports[i].amount_lost > 0 for g in members for i in groups[g])
+    sameness = same_share >= b["sameness_share"] or mean_j >= b["sameness_mean_jaccard"]
+    mass = n >= b["mass_min_accounts"] and (same_share >= b["mass_share"] or mean_j >= b["mass_mean_jaccard"])
+    new_share = sum(_unproven(history, r.reporter_h) for r in reps) / n
+    one_spot = len({r.pincode for r in reps}) == 1
+    no_harm = not any(r.has_screenshot or r.amount_lost > 0 for r in reps)
+    named = Counter(r.scam_type for r in reps if r.scam_type != "other")
+    types_disagree = (named.most_common(1)[0][1] if named else 0) / n < b["type_agreement"]
+    occ = sorted(r.occurred_at for r in reps)
+    mid = occ[n // 2]
+    same_moment = sum(abs(t - mid) <= b["same_moment_min"] * 60 for t in occ) / n >= b["same_moment_share"]
 
     points, reasons = 0.0, []
-    if burst:
-        points += 1; reasons.append("fast wave")
-    if sameness:
-        points += 1; reasons.append("empty or similar descriptions")
-    if new_share >= b["new_faces_share"]:
-        points += 1; reasons.append("mostly first-time reporters")
-    if one_spot:
-        points += 0.5; reasons.append("all from one area")
-    if no_harm:
-        points += 0.5; reasons.append("no screenshots or losses")
-
+    for hit, pts, code in [(fast, 1, "FAST_WAVE"), (sameness, 1, "SAME_NOTES"),
+                           (new_share >= b["new_faces_share"], 1, "NO_TRACK_RECORD"),
+                           (one_spot, 0.5, "ONE_AREA"), (no_harm, 0.5, "NO_EVIDENCE"),
+                           (types_disagree, 0.5, "TYPES_DISAGREE"), (same_moment, 0.5, "SAME_MOMENT")]:
+        if hit:
+            points += pts
+            reasons.append(code)
     if mass:
-        reasons.append("many reporters, almost no own words")
-    flag = sameness and (burst or one_spot or mass) and points >= b["min_points"]
-    return BurstResult(flag, members if flag else set(), points, reasons)
+        reasons.append("MASS")
+    flag = sameness and (fast or one_spot or mass) and points >= b["min_points"]
+    if not flag:
+        return BurstResult(False, set(), points, reasons)
+    # Once coordination is shown, every first-time account with the same profile
+    # (no own words, no evidence) joins it, whenever it reported. Victims who
+    # describe the scam, or bring a screenshot or a loss, stay independent.
+    look_alike = {roots[i] for i in units
+                  if (reports[i].note_class in _SAME_NOTE or roots[i] in rings)
+                  and not (reports[i].has_screenshot or reports[i].amount_lost > 0)
+                  and _unproven(history, reports[i].reporter_h)}
+    return BurstResult(True, {roots[i] for i in members} | look_alike, points, reasons)
 
 
 # --- verdict (FR-T7, FR-T9) -----------------------------------------------------
@@ -263,6 +299,10 @@ class CaseResult:
     weights: dict[str, float]
     group_of: dict[str, int]
     scam_type: str | None
+    n_connections: int = 0
+    coordinated: int = 0               # reports folded into one coordinated actor
+    wifi_ring: bool = False            # 3+ accounts on one connection
+    repeats: bool = False              # a reporter hit the rate limit
 
 
 def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
@@ -273,12 +313,22 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
 
     weights = [report_weight(r, history.get(r.reporter_h, ReporterHistory())) for r in reports]
     roots = group_reports(reports)
-    burst = detect_burst(reports, roots, weights, history)
+    ring_min = CFG["grouping"]["ring_min_accounts"]
+    accounts: dict[int, set[str]] = {}
+    per_conn: dict[tuple[int, str], set[str]] = {}
+    for i, r in enumerate(reports):
+        accounts.setdefault(roots[i], set()).add(r.reporter_h)
+        per_conn.setdefault((roots[i], r.conn_h), set()).add(r.reporter_h)
+    rings = {g for g, a in accounts.items() if len(a) >= ring_min}           # shared Wi-Fi or shared words
+    wifi_rings = {g for (g, _), a in per_conn.items() if len(a) >= ring_min}  # 3+ accounts on one connection
+    burst = detect_burst(reports, roots, rings, history)
 
-    # Merge the burst into one actor.
-    if burst.flag:
-        merged_root = min(burst.members)
-        roots = [merged_root if g in burst.members else g for g in roots]
+    # Fold Wi-Fi rings and the burst into one coordinated actor. Copy-paste rings
+    # alone only count as "same" evidence inside the burst detector.
+    coordinated = wifi_rings | burst.members
+    coord_root = min(coordinated) if coordinated else None
+    if coordinated:
+        roots = [coord_root if g in coordinated else g for g in roots]
 
     group_w: dict[int, float] = {}
     group_conns: dict[int, set[str]] = {}
@@ -287,18 +337,11 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
         group_conns.setdefault(g, set()).add(reports[i].conn_h)
     score = sum(group_w.values())
     n_groups = len(group_w)
-    burst_root = min(burst.members) if burst.flag else None
-    conns = {c for g, cs in group_conns.items() if g != burst_root for c in cs}
-    n_conns = len(conns) + (1 if burst_root is not None else 0)
+    conns = {c for g, cs in group_conns.items() if g != coord_root for c in cs}
+    n_conns = len(conns) + (1 if coord_root is not None else 0)
 
-    in_burst = {r.report_id: burst.flag and roots[i] == burst_root for i, r in enumerate(reports)}
-    accounts: dict[int, set[str]] = {}
-    spam: set[int] = set()
-    for i, r in enumerate(reports):
-        accounts.setdefault(roots[i], set()).add(r.reporter_h)
-        if r.rate_limited:
-            spam.add(roots[i])
-    untrusted = {g for g, a in accounts.items() if len(a) >= CFG["grouping"]["untrusted_min_accounts"]} | spam
+    in_burst = {r.report_id: coord_root is not None and roots[i] == coord_root for i, r in enumerate(reports)}
+    untrusted = {roots[i] for i, r in enumerate(reports) if r.rate_limited}
     first_in_group: dict[int, int] = {}
     for i in sorted(range(len(reports)), key=lambda i: reports[i].occurred_at):
         first_in_group.setdefault(roots[i], i)
@@ -328,4 +371,8 @@ def evaluate(reports: list[Report], history: dict[str, ReporterHistory],
         weights={r.report_id: round(weights[i], 3) for i, r in enumerate(reports)},
         group_of={r.report_id: roots[i] for i, r in enumerate(reports)},
         scam_type=scam_type,
+        n_connections=n_conns,
+        coordinated=sum(in_burst.values()),
+        wifi_ring=bool(wifi_rings),
+        repeats=bool(untrusted),
     )

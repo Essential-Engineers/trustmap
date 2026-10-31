@@ -15,6 +15,7 @@ from trustmap.main import create_app
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 KEY = SigningKey.generate()
 PUB = base64.b64encode(bytes(KEY.verify_key)).decode()
+ADMIN = "test-admin-key"
 
 
 class Clock:
@@ -38,7 +39,7 @@ def clock():
 
 @pytest.fixture
 def client(tmp_path, clock):
-    app = create_app(str(tmp_path / "t.db"), PUB, clock=clock, background=False)
+    app = create_app(str(tmp_path / "t.db"), PUB, clock=clock, background=False, admin_key=ADMIN)
     c = TestClient(app)
     now = dt.datetime.fromtimestamp(clock(), IST)
     assert c.post("/license", json=sign(now + dt.timedelta(days=30))).status_code == 200

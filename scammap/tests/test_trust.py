@@ -132,6 +132,75 @@ def test_fake_account_group_and_spammer_are_untrusted():
     assert sum(evaluate(pair, {}).counted.values()) == 1
 
 
+def test_40_friends_share_four_templates():
+    """Copy-paste grouping must not hide the wave: 40 accounts, 4 lines, 3 hours."""
+    lines = ["This number is a scam, they took my money, do not trust them at all",
+             "Fraud shop, cheated me and many others, please report this number",
+             "This bakery is fake, they take advance and never deliver, beware",
+             "Bahut bada fraud hai ye number, paise le ke bhaag gaye, mat bharosa karna"]
+    reports = [rep(T0 + i * 270, note=random.choice(lines)) for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.burst.flag and res.verdict != KNOWN_SCAM and not any(res.counted.values())
+
+
+def test_40_friends_short_vague_complaints():
+    words = ["they cheated me", "took my money", "very bad people", "not genuine", "fake seller",
+             "never delivered", "avoid this shop", "worst experience", "pura fraud", "do not pay them"]
+    reports = [rep(T0 + i * 400, note=random.choice(words), pincode=random.choice(["560038", "560034"]))
+               for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.burst.flag and res.verdict != KNOWN_SCAM
+
+
+def test_wave_stragglers_outside_window_join_the_burst():
+    """A burst over 6 hours: early and late friends join the same actor."""
+    reports = [rep(T0 + i * 540, note=random.choice(["", "scam", "fraud"])) for i in range(40)]
+    res = evaluate(reports, {})
+    assert res.burst.flag and res.distinct_reporters == 1
+
+
+def test_accounts_on_three_wifi_networks_fold_into_one():
+    conns = [rid(), rid(), rid()]
+    reports = [rep(T0 + i * 200, conn=conns[i % 3], note=random.choice(PERSONAL)) for i in range(21)]
+    res = evaluate(reports, {})
+    assert res.verdict != KNOWN_SCAM and res.distinct_reporters == 1
+
+
+def test_repeat_bombers_without_track_record_still_burst():
+    """Friends who bombed other numbers before are not established reporters."""
+    reports = [rep(T0 + i * 150) for i in range(30)]
+    hist = {r.reporter_h: ReporterHistory(other_cases=2) for r in reports}
+    assert evaluate(reports, hist).burst.flag
+
+
+def test_three_victims_two_describe_it_one_empty():
+    reports = [rep(T0, note=PERSONAL[0]), rep(T0 + 5 * H, note=PERSONAL[1], pincode="400050"),
+               rep(T0 + 30 * H, note="", pincode="110016")]
+    assert evaluate(reports, {}).verdict == KNOWN_SCAM
+
+
+def test_real_wave_with_some_empty_notes_not_a_burst():
+    notes = PERSONAL[:6] + ["", "", "scam"]
+    reports = [rep(T0 + i * 1200, note=n) for i, n in enumerate(notes)]
+    res = evaluate(reports, {})
+    assert not res.burst.flag and res.verdict == KNOWN_SCAM
+
+
+def test_hindi_words_stay_whole():
+    from trustmap.trust import clean_note
+    assert clean_note("पुलिस वाला बनकर वीडियो कॉल किया") == "पुलिस वाला बनकर वीडियो कॉल किया"
+
+
+def test_note_grades():
+    assert note_fingerprint("")[0] == "empty"
+    assert note_fingerprint("fraud")[0] == "generic"
+    assert note_fingerprint("they cheated me")[0] == "generic"            # short and vague
+    assert note_fingerprint("fake police video call")[0] == "short"       # short but specific
+    assert note_fingerprint("this shop is really bad and the owner is rude to everyone")[0] == "vague"
+    assert note_fingerprint(PERSONAL[0])[0] == "personal"
+    assert note_fingerprint(PERSONAL[3])[0] == "personal"                 # Hindi
+
+
 def test_verified_always_wins():
     reports = [rep(T0 + i * 3 * H, note=PERSONAL[i]) for i in range(10)]
     res = evaluate(reports, {}, verified=True)

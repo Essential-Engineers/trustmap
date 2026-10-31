@@ -5,6 +5,7 @@ Mitigata CyberForge hackathon, Problem 03. **We are inside the 24-hour coding wi
 ## Read first
 - `community_scam_map.pdf`: the organisers' brief. **It is the source of truth.** Appendix A is the API contract the judges' test tool calls.
 - `scammap/docs/SRS.md`: exact requirements (endpoints, normalisation, trust rules, alerts, licence, privacy, tests). Code and tests reference its IDs (FR-N1, FR-T6, ...).
+- `scammap/docs/DETECTOR.md`: how the fake-report detector works, the four tricks traced step by step, test tools, scorecard and limits. Keep it in sync with `trust.py`.
 - `scammap/docs/PRD.md`: scoring table, features, acceptance criteria, open questions.
 - `scammap/docs/BUILD-PLAN.md`: hour-by-hour plan, team split, cut line.
 - `scammap-research.md`: background research (pre-brief; partly superseded by the brief).
@@ -28,7 +29,7 @@ An Android app (Capacitor wrapper, built **last**) plus the same app as a mobile
   - Mask identifiers until `distinct_reporters >= 3`.
   - Wording says "reported", never "scammer" or "fraud".
   - No scraping or personal-data enrichment.
-- **Licence private key never enters the repo** (`~/.trustmap/license_ed25519.key`). Only the public key is in code.
+- **Licence private key never enters the repo** (`~/.trustmap/license_ed25519.key`). Only the public key is in code. Same for the admin key (`~/.trustmap/admin_key`, `ADMIN_KEY` in the VM `.env`).
 - **API contract is exact:**
   - Paths: `/health`, `/reports`, `/lookup`, `/map`, `/alerts`, `/admin/reset`, `/challenges`, `/license`.
   - Field names and verdict strings exactly as in the brief. Extra reply fields are fine.
@@ -41,19 +42,29 @@ An Android app (Capacitor wrapper, built **last**) plus the same app as a mobile
   - Never delete data on expiry. Detect clock rollback.
 
 ## Trust rules (summary; full spec SRS section 5, thresholds in `config/trust.yaml`)
+Core idea: count independent voices; fold anything coordinated into one actor.
 - **Junk:** 400 for invalid identifier, area or time.
-- **Rate limits:** same reporter + same identifier: 2 per 24 h (the 2nd is merged, the 3rd+ gets 429).
-- **Groups (count as one person):** same reporter; same `ip_prefix` within 24 h; near-duplicate notes (shingle Jaccard ≥ 0.7).
-- **Weight:** reputation (new = 0.5) × note quality (empty 0.6, generic 0.7, short 0.85, personal 1.0). A group counts its max.
-- **Burst detector:** a wave of mostly new reporters with empty, generic or copied notes merges into one actor. Its reports are untrusted (excluded from map and alerts).
-- **Untrusted groups:** 3+ accounts in one group, or a reporter who got 429 on that identifier, still count as one person but stay off the map, alerts and evidence.
-- **Burst also fires on a "mass":** 10+ groups with 80%+ empty or generic notes, even when spread over days and areas.
+- **Rate limits:** same reporter + same identifier: 2 per 24 h (the 3rd+ gets 429 and a hashed strike; that group is untrusted).
+- **Note grades:** empty 0.6, generic 0.7 (includes short vague complaints), short-specific 0.85, long-vague 0.85, personal 1.0. "Specific" = contains a word from `config/scam_words.yaml`. Cleaning keeps Hindi vowel signs.
+- **Groups (count as one person):** same reporter; same `ip_prefix` within 24 h; copy-paste notes (Jaccard ≥ 0.8).
+- **Rings:** 3+ accounts in one group. Wi-Fi rings (3+ accounts on one connection) always fold into one actor. Copy-paste rings count as "copied" evidence for the burst detector.
+- **Burst detector (per account):** sameness (65%+ empty/generic/vague/copied) is required, plus a fast wave, one area or a mass, plus 2.5 points. Once flagged, every unproven look-alike account on that number joins, whenever it reported.
+  - "Unproven" = no earlier confirmed report (`n_confirmed == 0`).
 - **`KNOWN_SCAM`** requires all of:
   - ≥ 3 groups;
   - ≥ 3 distinct connections;
-  - score ≥ 1.5 (a flagged burst counts as one group and one connection);
+  - score ≥ 1.3 (the coordinated actor counts as one group and one connection);
   - no open challenge.
 - **Verified list always gives `VERIFIED_BUSINESS`.**
+- **Disputes:**
+  - one per identifier; under review caps at `SUSPICIOUS` (brief), but reports keep counting;
+  - contested after 3+ new reporters;
+  - expires after 7 days; admin approve (becomes verified) or reject via `/admin/challenges` with `X-Admin-Key`.
+- **`/lookup` returns `why`:** `{code, text}` reasons built from counts only.
+- **Robustness:**
+  - `tests/sim/simulate.py` (random variants of every trick and real scam);
+  - `tests/sim/world.py` (everything in one server; alerts and map diffed with and without tricks).
+  - Re-run both after any trust change and tune on them, never on fixed numbers.
 
 ## Layout (create as you build)
 ```
@@ -83,9 +94,10 @@ scammap/
 - **Server complete and live:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com (Azure VM, `ssh trustmap`, deploy with `cd scammap && ./deploy/deploy.sh`).
   - All contract endpoints and `/license` are implemented; a 30-day licence is installed (`scammap/licenses/demo-long.json`).
 - **Tests:**
-  - `cd scammap && .venv/bin/pytest -q` (159 passing).
-  - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (17/17 pass).
+  - `cd scammap && .venv/bin/pytest -q` (176 passing).
+  - Live suite: `.venv/bin/python tests/scenarios/run_live.py --base <url> [--reset]` (18/18 pass).
   - Load test: `.venv/bin/python tests/load/load_test.py --base <url> --reset` (5,000 reports, 16 clients). On the VM via Caddy, lookups take about 2 ms; from a laptop, network adds 50 to 300 ms.
+  - Simulator: `.venv/bin/python tests/sim/simulate.py --n 300 --seed 11` and `tests/sim/world.py --seed 21 [--shuffle]`. Scorecard in `PROGRESS.md` section 4a.
 - **Next:**
   1. Mobile web app in `scammap/app` (report screen with icons and Hindi, lookup, map, alerts, dispute, licence-expired screen).
   2. README.

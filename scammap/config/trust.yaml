@@ -6,17 +6,17 @@ rate_limits:
 
 grouping:
   same_connection_window_h: 24     # same ip_prefix within this window = one person
-  copy_paste_jaccard: 0.7          # near-identical notes = one voice
-  # A group behind 3+ accounts (fake accounts) or a reporter who hit the per-identifier
-  # rate limit (spam) still counts as one person for the verdict, but its reports are
-  # untrusted: kept off the map, alerts and evidence.
-  untrusted_min_accounts: 3
+  copy_paste_jaccard: 0.8          # near-identical notes = one voice
+  # A group behind 3+ accounts (shared Wi-Fi or shared words) is a ring. All rings on one
+  # identifier fold into one coordinated actor, kept off the map, alerts and evidence.
+  ring_min_accounts: 3
 
 note_quality:                      # multiplier q
   empty: 0.6
   generic: 0.7
-  short: 0.85                      # 12 to 29 characters after cleaning
-  personal: 1.0                    # 30+ characters
+  short: 0.85                      # 12 to 29 characters and names how the scam worked
+  vague: 0.85                      # 30+ characters but names nothing about the scam
+  personal: 1.0                    # 30+ characters and names how the scam worked
   short_min_chars: 12
   personal_min_chars: 30
 
@@ -31,26 +31,34 @@ evidence_bonus:
   screenshot: 0.05
   amount_lost: 0.05
 
-burst:
-  min_groups: 5
+burst:                             # judged per account (each reporter's first report)
+  min_accounts: 5
   window_h: 2
-  window_share: 0.6                # share of groups arriving inside one window
-  sameness_empty_generic_share: 0.5
+  window_share: 0.6                # share of accounts arriving inside one window
+  sameness_share: 0.65             # share of accounts with empty/generic/vague/copied notes
   sameness_mean_jaccard: 0.4
   new_faces_share: 0.8
+  type_agreement: 0.5              # below this share on one named scam type = disagree
+  same_moment_min: 10              # occurred_at within this many minutes of the median
+  same_moment_share: 0.6
   min_points: 2.5
-  # Spread-out bombing: many groups, nearly all empty/generic or alike, flagged even
+  # Spread-out bombing: many accounts, nearly all without own words, flagged even
   # without a fast wave or a single area. Real victims write in their own words.
-  mass_min_groups: 10
-  mass_empty_generic_share: 0.8
+  mass_min_accounts: 10
+  mass_share: 0.8
   mass_mean_jaccard: 0.6
 
 known_scam:
   min_groups: 3
   min_connections: 3
-  min_score: 1.5
+  min_score: 1.3              # e.g. 2 people who describe the scam + 1 empty note
 
 evidence_items: 10
+
+# Disputes (POST /challenges). Under review = never KNOWN_SCAM (brief A.7); the review ends.
+disputes:
+  review_days: 7                 # undecided reviews expire and the normal verdict returns
+  contested_new_reporters: 3     # this many new independent reporters after filing = contested
 
 # Alerts follow the brief exactly (Appendix A.5), on counted (trusted) reports only.
 alerts:

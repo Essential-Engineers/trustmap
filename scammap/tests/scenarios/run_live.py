@@ -170,6 +170,19 @@ def run(r: Runner) -> None:
     quiet = [r.c.get("/alerts", params={"pincode": p}).json()["alerts"] for p in ("226010", "700091")]
     r.check("S17 tricks in quiet areas: no alert", quiet == [[], []], str(quiet))
 
+    # S18 dispute: a confirmed number goes under review and is never KNOWN_SCAM meanwhile
+    num = mobile()
+    for i in range(4):
+        r.report(num, minutes_ago=400 - i * 90, note=PERSONAL[i], pincode=AREAS[i])
+    before = r.lookup(num)["verdict"]
+    res = r.c.post("/challenges", json={"identifier_type": "phone", "identifier_value": num,
+                                        "claimant_name": "Test Shop", "contact_email": "owner@example.com",
+                                        "proof_note": "GST certificate"})
+    out = r.lookup(num)
+    r.check("S18 dispute puts it under review", before == "KNOWN_SCAM" and res.status_code == 201
+            and res.json().get("status") == "under_review" and out["challenged"] is True
+            and out["verdict"] != "KNOWN_SCAM", f"{before} -> {out['verdict']}")
+
     # S11/S13 spike + new type in an otherwise quiet area
     p = "380015"
     for d in range(2, 9):

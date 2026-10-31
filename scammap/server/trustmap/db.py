@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS cases (
     scam_type TEXT, first_seen REAL, last_seen REAL,
     known_at REAL,                 -- server time the case first became KNOWN_SCAM
     updated_at REAL,
+    explain TEXT,                  -- JSON counts behind the verdict (no reporter data)
     UNIQUE (type, value)
 );
 CREATE TABLE IF NOT EXISTS reports (
@@ -55,10 +56,13 @@ CREATE INDEX IF NOT EXISTS idx_reports_case ON reports(case_id);
 CREATE INDEX IF NOT EXISTS idx_reports_area_time ON reports(pincode, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_reports_reporter ON reports(reporter_h, reported_at);
 CREATE INDEX IF NOT EXISTS idx_reports_conn ON reports(conn_h, reported_at);
+-- One dispute per identifier. status: under_review -> approved | rejected | expired.
 CREATE TABLE IF NOT EXISTS challenges (
     challenge_id TEXT PRIMARY KEY, case_id TEXT NOT NULL UNIQUE,
     claimant_name TEXT NOT NULL, contact_email TEXT, proof_note TEXT,
-    status TEXT NOT NULL, created_at REAL NOT NULL
+    status TEXT NOT NULL, created_at REAL NOT NULL,
+    expires_at REAL, decided_at REAL, decision_note TEXT,
+    reporters_at_filing INTEGER NOT NULL DEFAULT 0
 );
 -- A reporter (hashed) who got 429 on an identifier: their reports on it are untrusted.
 CREATE TABLE IF NOT EXISTS strikes (
@@ -83,6 +87,15 @@ class Database:
             self.conn.execute("PRAGMA synchronous=NORMAL")
             self.conn.execute("PRAGMA foreign_keys=ON")
             self.conn.executescript(SCHEMA)
+            self._add_columns("cases", {"explain": "TEXT"})   # databases created before these columns
+            self._add_columns("challenges", {"expires_at": "REAL", "decided_at": "REAL", "decision_note": "TEXT",
+                                             "reporters_at_filing": "INTEGER NOT NULL DEFAULT 0"})
+
+    def _add_columns(self, table: str, cols: dict[str, str]) -> None:
+        have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+        for name, decl in cols.items():
+            if name not in have:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     # -- helpers ------------------------------------------------------------
     def q(self, sql: str, params=()) -> list[sqlite3.Row]:

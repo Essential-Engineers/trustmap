@@ -35,6 +35,19 @@ _IP4 = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$")
 _IP6 = re.compile(r"^[0-9a-fA-F:]{2,39}$")
 
 
+WHY_TEXT = {
+    "FAST_WAVE": "most arrived within 2 hours",
+    "SAME_NOTES": "the descriptions are empty, vague or copied",
+    "NO_TRACK_RECORD": "the reporters have no earlier confirmed reports",
+    "ONE_AREA": "all from one area",
+    "NO_EVIDENCE": "no screenshots or losses",
+    "TYPES_DISAGREE": "reporters disagree on what the scam was",
+    "SAME_MOMENT": "all claim the same moment",
+    "MASS": "many reporters with almost no own words",
+    "WIFI_RING": "many accounts on one internet connection",
+}
+
+
 class ApiError(Exception):
     def __init__(self, status: int, code: str, commit: bool = False):
         super().__init__(code)
@@ -110,8 +123,35 @@ class Service:
         row = self.db.one("SELECT name FROM verified WHERE type = ? AND value = ?", (ident.type, ident.value))
         return row["name"] if row else None
 
-    def _challenged(self, case_id: str) -> bool:
-        return self.db.one("SELECT 1 FROM challenges WHERE case_id = ? AND status = 'under_review'", (case_id,)) is not None
+    # ------------------------------------------------------------- disputes
+    def _dispute(self, cid: str):
+        """The identifier's dispute, with an overdue review closed as expired first."""
+        row = self.db.one("SELECT * FROM challenges WHERE case_id = ?", (cid,))
+        if row and row["status"] == "under_review" and row["expires_at"] and self.clock() >= row["expires_at"]:
+            self._close_dispute(cid, "expired", None, row["expires_at"])
+            row = self.db.one("SELECT * FROM challenges WHERE case_id = ?", (cid,))
+        return row
+
+    def _close_dispute(self, cid: str, status: str, note: str | None, at: float) -> None:
+        with self.db.tx() as conn:
+            done = conn.execute("UPDATE challenges SET status = ?, decided_at = ?, decision_note = ? "
+                                "WHERE case_id = ? AND status = 'under_review'", (status, at, note, cid)).rowcount
+            if done and status == "approved":     # the reports were about a genuine business
+                conn.execute("UPDATE reports SET on_verified = 1 WHERE case_id = ?", (cid,))
+            if done:
+                self._evaluate(conn, cid)
+
+    def expire_disputes(self) -> int:
+        """Background pass: close reviews nobody decided in time (FR-T9)."""
+        due = [r["case_id"] for r in self.db.q("SELECT case_id, expires_at FROM challenges "
+                                                "WHERE status = 'under_review' AND expires_at <= ?", (self.clock(),))]
+        for cid in due:
+            self._dispute(cid)
+        return len(due)
+
+    def _contested(self, dispute, distinct: int) -> bool:
+        return (dispute is not None and dispute["status"] == "under_review"
+                and distinct - dispute["reporters_at_filing"] >= CFG["disputes"]["contested_new_reporters"])
 
     def _ensure_case(self, conn, ident) -> str:
         cid = case_id_for(ident.type, ident.value)
@@ -225,10 +265,11 @@ class Service:
             channel=r["channel"], note_class=r["note_class"], shingles=trust.unpack_shingles(r["note_shingles"]),
             has_screenshot=bool(r["has_screenshot"]), amount_lost=r["amount_lost"],
             rate_limited=r["reporter_h"] in spammers) for r in rows]
-        verified = conn.execute("SELECT 1 FROM verified WHERE type = ? AND value = ?",
-                                (case["type"], case["value"])).fetchone() is not None
-        challenged = conn.execute("SELECT 1 FROM challenges WHERE case_id = ? AND status = 'under_review'",
-                                  (cid,)).fetchone() is not None
+        dispute = conn.execute("SELECT status FROM challenges WHERE case_id = ?", (cid,)).fetchone()
+        dispute = dispute["status"] if dispute else None
+        verified = dispute == "approved" or conn.execute(
+            "SELECT 1 FROM verified WHERE type = ? AND value = ?", (case["type"], case["value"])).fetchone() is not None
+        challenged = dispute == "under_review"
         res = trust.evaluate(reports, self._history(conn, cid, [r.reporter_h for r in reports]),
                              verified=verified, challenged=challenged)
         for r in reports:
@@ -239,12 +280,18 @@ class Service:
         known_at = case["known_at"]
         if res.verdict == trust.KNOWN_SCAM and known_at is None:
             known_at = now
+        counted = [r for r in reports if res.counted.get(r.report_id)]
+        explain = {"connections": res.n_connections, "coordinated": res.coordinated, "burst": res.burst.reasons,
+                   "wifi_ring": res.wifi_ring, "repeats": res.repeats, "areas": len({r.pincode for r in counted}),
+                   "days": round((max(r.occurred_at for r in counted) - min(r.occurred_at for r in counted)) / 86400, 1)
+                   if counted else 0}
         conn.execute(
             """UPDATE cases SET verdict = ?, distinct_reporters = ?, report_count = ?, score = ?, burst_flag = ?,
-               scam_type = ?, first_seen = ?, last_seen = ?, known_at = ?, updated_at = ? WHERE case_id = ?""",
+               scam_type = ?, first_seen = ?, last_seen = ?, known_at = ?, updated_at = ?, explain = ?
+               WHERE case_id = ?""",
             (res.verdict, res.distinct_reporters, len(reports), res.score, int(res.burst.flag), res.scam_type,
              min((r.occurred_at for r in reports), default=None), max((r.occurred_at for r in reports), default=None),
-             known_at, now, cid))
+             known_at, now, json.dumps(explain), cid))
 
     def rescore_all(self) -> int:
         """Background pass: reputation changes on one case can change another's verdict."""
@@ -259,9 +306,11 @@ class Service:
     def lookup(self, id_type, value) -> dict:
         ident = self._identifier(id_type, value)
         cid = case_id_for(ident.type, ident.value)
-        verified_name = self._verified_name(ident)
+        dispute = self._dispute(cid)                    # first: closing an expired review re-scores the case
+        approved = dispute is not None and dispute["status"] == "approved"
+        verified_name = self._verified_name(ident) or (dispute["claimant_name"] if approved else None)
         case = self.db.one("SELECT * FROM cases WHERE case_id = ?", (cid,))
-        challenged = self._challenged(cid)
+        challenged = dispute is not None and dispute["status"] == "under_review"
         count = case["report_count"] if case else 0
         distinct = case["distinct_reporters"] if case else 0
 
@@ -293,9 +342,62 @@ class Service:
             "evidence": evidence,
             "challenged": challenged,
         }
+        contested = self._contested(dispute, distinct)
+        if dispute is not None:
+            out["dispute"] = {"status": dispute["status"], "contested": contested,
+                              "review_ends": iso(dispute["expires_at"]) if challenged else None}
+        out["why"] = self._why(verdict, case, count, distinct, verified_name, dispute, contested, approved)
         if verified_name:
             out["verified_name"] = verified_name
         return out
+
+    @staticmethod
+    def _why(verdict, case, count, distinct, verified_name, dispute, contested, approved) -> list[dict]:
+        """Plain reasons behind the verdict, as {code, text}. Counts only: nothing about who reported."""
+        if verified_name:
+            return [{"code": "VERIFIED", "text": (f"Verified after review: {verified_name}." if approved
+                                                  else f"On the verified list: {verified_name}.")}]
+        status = dispute["status"] if dispute is not None else None
+        why = []
+        if verdict == trust.NO_REPORTS:
+            why.append({"code": "NO_REPORTS", "text": "Nobody has reported this yet."})
+        else:
+            e = json.loads(case["explain"] or "{}")
+            why.append({"code": "PEOPLE", "text": f"{count} report{'s' if count != 1 else ''} counted as {distinct} "
+                                                  f"independent {'person' if distinct == 1 else 'people'}."})
+            if e.get("coordinated"):
+                signs = e.get("burst", []) + (["WIFI_RING"] if e.get("wifi_ring") else [])
+                texts = [WHY_TEXT[c] for c in (["WIFI_RING"] if e.get("wifi_ring") else []) + e.get("burst", [])
+                         if c in WHY_TEXT]
+                why.append({"code": "COORDINATED", "signs": signs,
+                            "text": f"{e['coordinated']} reports look coordinated and count as one"
+                                    + (": " + ", ".join(texts) if texts else "") + "."})
+            if e.get("repeats"):
+                why.append({"code": "REPEATS", "text": "One person reporting many times still counts once."})
+        if status == "under_review":
+            ends = dt.datetime.fromtimestamp(dispute["expires_at"], IST).strftime("%d %b %Y")
+            why.append({"code": "UNDER_REVIEW", "text": f"The owner disputes this. Under review until {ends}; "
+                                                        "it cannot be shown as a known scam until then."})
+            if contested:
+                why.append({"code": "CONTESTED", "text": "More people reported it after the dispute was filed."})
+        elif status == "rejected":
+            why.append({"code": "DISPUTE_REJECTED", "text": "The owner's dispute was reviewed and rejected."})
+        elif status == "expired":
+            why.append({"code": "DISPUTE_EXPIRED", "text": "The owner's dispute was not upheld before the review ended."})
+        if verdict == trust.NO_REPORTS:
+            return why
+        if verdict == trust.KNOWN_SCAM:
+            e = json.loads(case["explain"] or "{}")
+            why.append({"code": "CONFIRMED", "text": f"Confirmed by {distinct} independent people on "
+                                                     f"{e.get('connections', 0)} different connections, "
+                                                     f"in {e.get('areas', 0)} area(s) over {e.get('days', 0)} days."})
+        elif distinct < CFG["known_scam"]["min_groups"]:
+            why.append({"code": "NEED_MORE", "text": "Needs reports from at least 3 independent people "
+                                                     "before it is shown as a known scam."})
+        elif status != "under_review":
+            why.append({"code": "LITTLE_DETAIL", "text": "The reports give little detail about the scam, "
+                                                         "so they count for less."})
+        return why
 
     # ---------------------------------------------------------------- GET /map
     def map(self, pincode, days, radius_km) -> dict:
@@ -382,16 +484,65 @@ class Service:
         name = _str(body, "claimant_name", max_len=200)
         email = _str(body, "contact_email", required=False, max_len=200)
         proof = _str(body, "proof_note", required=False, max_len=2000)
+        self._dispute(case_id_for(ident.type, ident.value))          # close an overdue review first
         with self.db.tx() as conn:
             cid = self._ensure_case(conn, ident)
-            row = conn.execute("SELECT challenge_id FROM challenges WHERE case_id = ?", (cid,)).fetchone()
-            if row:
-                return {"challenge_id": row["challenge_id"], "status": "under_review"}
+            row = conn.execute("SELECT challenge_id, status FROM challenges WHERE case_id = ?", (cid,)).fetchone()
+            if row:                                  # one dispute per identifier, ever (until reset)
+                if row["status"] in ("under_review", "approved"):
+                    return {"challenge_id": row["challenge_id"], "status": row["status"]}
+                raise ApiError(409, "CHALLENGE_CLOSED")
+            now = self.clock()
+            distinct = conn.execute("SELECT distinct_reporters FROM cases WHERE case_id = ?", (cid,)).fetchone()[0]
             chid = "chl_" + secrets.token_hex(6)
-            conn.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?,?)",
-                         (chid, cid, name, email, proof, "under_review", self.clock()))
+            conn.execute("""INSERT INTO challenges (challenge_id, case_id, claimant_name, contact_email, proof_note,
+                            status, created_at, expires_at, reporters_at_filing) VALUES (?,?,?,?,?,?,?,?,?)""",
+                         (chid, cid, name, email, proof, "under_review", now,
+                          now + CFG["disputes"]["review_days"] * 86400, distinct))
             self._evaluate(conn, cid)
         return {"challenge_id": chid, "status": "under_review"}
+
+    # ------------------------------------------------- admin: dispute review
+    def admin_disputes(self, status: str | None = None) -> dict:
+        """Disputes with what a reviewer needs. No reporter data: reporters stay anonymous to the reviewer too."""
+        self.expire_disputes()
+        if status is not None and status not in ("under_review", "approved", "rejected", "expired"):
+            raise ApiError(400, "INVALID_FIELD:status")
+        rows = self.db.q("""SELECT ch.*, c.type, c.value, c.report_count, c.distinct_reporters
+                            FROM challenges ch JOIN cases c ON c.case_id = ch.case_id"""
+                         + (" WHERE ch.status = ?" if status else "") + " ORDER BY ch.created_at",
+                         (status,) if status else ())
+        items = []
+        for r in rows:
+            out = self.lookup(r["type"], r["value"])
+            items.append({
+                "challenge_id": r["challenge_id"], "status": r["status"],
+                "identifier": {"type": r["type"], "value": r["value"]},
+                "claimant_name": r["claimant_name"], "contact_email": r["contact_email"],
+                "proof_note": r["proof_note"], "filed_at": iso(r["created_at"]),
+                "review_ends": iso(r["expires_at"]), "decided_at": iso(r["decided_at"]),
+                "decision_note": r["decision_note"],
+                "reports": {"count": r["report_count"], "independent_people": r["distinct_reporters"],
+                            "at_filing": r["reporters_at_filing"],
+                            "new_since_filing": max(0, r["distinct_reporters"] - r["reporters_at_filing"]),
+                            "contested": self._contested(r, r["distinct_reporters"])},
+                "why": out["why"],
+            })
+        return {"disputes": items}
+
+    def admin_decide(self, challenge_id: str, body) -> dict:
+        if not isinstance(body, dict) or body.get("decision") not in ("approve", "reject"):
+            raise ApiError(400, "INVALID_FIELD:decision")
+        note = _str(body, "note", required=False, max_len=1000)
+        row = self.db.one("SELECT case_id FROM challenges WHERE challenge_id = ?", (challenge_id,))
+        if not row:
+            raise ApiError(404, "NOT_FOUND")
+        current = self._dispute(row["case_id"])
+        if current["status"] != "under_review":
+            raise ApiError(409, "CHALLENGE_CLOSED")
+        status = "approved" if body["decision"] == "approve" else "rejected"
+        self._close_dispute(row["case_id"], status, note, self.clock())
+        return {"challenge_id": challenge_id, "status": status}
 
     # ------------------------------------------------------- POST /admin/reset
     def reset(self) -> dict:

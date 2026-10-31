@@ -1,6 +1,7 @@
 """End-to-end against the brief's Appendix A contract (in-process client, fake clock)."""
 import datetime as dt
 import random
+import re
 import uuid
 
 from conftest import IST, sign
@@ -276,3 +277,131 @@ def test_privacy_no_raw_ids_or_notes_in_db(client, clock):
     dump = "\n".join(str(tuple(r)) for t in ("reports", "cases") for r in db.q(f"SELECT * FROM {t}"))
     for secret in ("r_secret_reporter", "203.0.113", "my unique private note"):
         assert secret not in dump
+
+
+def test_why_explains_verdicts_without_reporter_data(client, clock):
+    bakery = "+91 80 " + str(random.randint(2000, 9999)) + " " + str(random.randint(1000, 9999))
+    for i in range(30):
+        client.post("/reports", json=report(clock, bakery, minutes_ago=100 - i * 3, pincode="560038",
+                                            reporter=f"r_friend_{i}", ip=f"10.1.{i}", note=random.choice(["", "scam"])))
+    out = lookup(client, bakery)
+    codes = [w["code"] for w in out["why"]]
+    assert "COORDINATED" in codes and "NEED_MORE" in codes
+    num = rand_mobile()
+    for i in range(4):
+        client.post("/reports", json=report(clock, num, minutes_ago=600 - i * 120, note=PERSONAL[i],
+                                            pincode=["560102", "400050", "110016", "500081"][i]))
+    assert lookup(client, num)["why"][-1]["code"] == "CONFIRMED"
+    assert lookup(client, rand_mobile())["why"][0]["code"] == "NO_REPORTS"
+    assert lookup(client, "1930")["why"][0]["code"] == "VERIFIED"
+    text = str(out["why"])
+    assert "r_friend" not in text and "10.1." not in text
+
+
+# --- dispute lifecycle ----------------------------------------------------------
+
+from conftest import ADMIN  # noqa: E402
+
+DAY = 86400
+ADMIN_H = {"X-Admin-Key": ADMIN}
+
+
+def known_number(client, clock, n=4):
+    num = rand_mobile()
+    for i in range(n):
+        client.post("/reports", json=report(clock, num, minutes_ago=100 * i + 10, note=PERSONAL[i],
+                                            pincode=["560102", "400050", "110016", "500081", "600020"][i % 5]))
+    assert lookup(client, num)["verdict"] == "KNOWN_SCAM"
+    return num
+
+
+def dispute(client, num):
+    return client.post("/challenges", json={"identifier_type": "phone", "identifier_value": num,
+                                            "claimant_name": "Fresh Bakes", "contact_email": "o@example.com",
+                                            "proof_note": "GST certificate"})
+
+
+def test_dispute_expires_and_cannot_be_refiled(client, clock):
+    num = known_number(client, clock)
+    assert dispute(client, num).status_code == 201
+    out = lookup(client, num)
+    assert out["challenged"] is True and out["verdict"] == "SUSPICIOUS"
+    assert out["dispute"]["status"] == "under_review" and out["dispute"]["review_ends"]
+    assert "UNDER_REVIEW" in [w["code"] for w in out["why"]]
+    assert dispute(client, num).json()["status"] == "under_review"          # same dispute again is idempotent
+    clock.t += 7 * DAY + 1
+    out = lookup(client, num)
+    assert out["challenged"] is False and out["verdict"] == "KNOWN_SCAM" and out["dispute"]["status"] == "expired"
+    assert "DISPUTE_EXPIRED" in [w["code"] for w in out["why"]]
+    r = dispute(client, num)
+    assert r.status_code == 409 and r.json() == {"error": "CHALLENGE_CLOSED"}
+
+
+def test_admin_reject_restores_verdict(client, clock):
+    num = known_number(client, clock)
+    chid = dispute(client, num).json()["challenge_id"]
+    r = client.post(f"/admin/challenges/{chid}", json={"decision": "reject", "note": "no GST record"}, headers=ADMIN_H)
+    assert r.status_code == 200 and r.json()["status"] == "rejected"
+    out = lookup(client, num)
+    assert out["verdict"] == "KNOWN_SCAM" and out["challenged"] is False
+    assert "DISPUTE_REJECTED" in [w["code"] for w in out["why"]]
+    assert dispute(client, num).status_code == 409
+    assert client.post(f"/admin/challenges/{chid}", json={"decision": "approve"}, headers=ADMIN_H).status_code == 409
+
+
+def test_admin_approve_makes_it_verified_and_penalises_reporters(client, clock):
+    num = known_number(client, clock)
+    chid = dispute(client, num).json()["challenge_id"]
+    assert client.post(f"/admin/challenges/{chid}", json={"decision": "approve"}, headers=ADMIN_H).status_code == 200
+    out = lookup(client, num)
+    assert out["verdict"] == "VERIFIED_BUSINESS" and out["verified_name"] == "Fresh Bakes"
+    assert out["why"][0]["text"].startswith("Verified after review")
+    db = client.app_service.db
+    cid = db.one("SELECT case_id FROM cases WHERE value = ?", ("+91" + num,))["case_id"]
+    assert all(r["on_verified"] == 1 for r in db.q("SELECT on_verified FROM reports WHERE case_id = ?", (cid,)))
+    assert client.get("/map", params={"pincode": "560102", "radius_km": 1}).json()["clusters"] == []
+
+
+def test_contested_when_reports_keep_coming(client, clock):
+    num = known_number(client, clock)
+    dispute(client, num)
+    for i in range(3):
+        client.post("/reports", json=report(clock, num, minutes_ago=5, note=PERSONAL[4 + i], pincode="600020"))
+    out = lookup(client, num)
+    assert out["verdict"] == "SUSPICIOUS" and out["dispute"]["contested"] is True
+    assert "CONTESTED" in [w["code"] for w in out["why"]]
+    listing = client.get("/admin/challenges", params={"status": "under_review"}, headers=ADMIN_H).json()
+    item = listing["disputes"][0]
+    assert item["reports"]["contested"] is True and item["reports"]["new_since_filing"] == 3
+    assert item["claimant_name"] == "Fresh Bakes" and item["identifier"]["value"] == "+91" + num
+    assert not re.search(r"\br_[0-9a-f]{8}\b", str(listing)) and "reporter_id" not in str(listing)
+
+
+def test_admin_needs_key(client, clock, tmp_path):
+    num = known_number(client, clock)
+    chid = dispute(client, num).json()["challenge_id"]
+    assert client.get("/admin/challenges").status_code == 401
+    assert client.get("/admin/challenges", headers={"X-Admin-Key": "wrong"}).status_code == 401
+    assert client.post(f"/admin/challenges/{chid}", json={"decision": "approve"}).status_code == 401
+    assert client.post("/admin/challenges/chl_missing", json={"decision": "approve"}, headers=ADMIN_H).status_code == 404
+    assert client.post(f"/admin/challenges/{chid}", json={"decision": "maybe"}, headers=ADMIN_H).status_code == 400
+
+
+def test_admin_disabled_without_key(tmp_path, clock):
+    from fastapi.testclient import TestClient
+    from conftest import PUB
+    from trustmap.main import create_app
+    c = TestClient(create_app(str(tmp_path / "x.db"), PUB, clock=clock, background=False, admin_key=""))
+    now = dt.datetime.fromtimestamp(clock(), IST)
+    c.post("/license", json=sign(now + dt.timedelta(days=30)))
+    assert c.get("/admin/challenges", headers={"X-Admin-Key": ""}).status_code == 503
+
+
+def test_dispute_on_unreported_number_and_reset(client, clock):
+    num = rand_mobile()
+    assert dispute(client, num).status_code == 201
+    out = lookup(client, num)
+    assert out["verdict"] == "NO_REPORTS" and out["challenged"] is True
+    assert [w["code"] for w in out["why"]] == ["NO_REPORTS", "UNDER_REVIEW"]
+    client.post("/admin/reset")
+    assert "dispute" not in lookup(client, num) and dispute(client, num).status_code == 201
