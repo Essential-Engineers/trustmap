@@ -231,6 +231,19 @@ def test_note_is_not_needed_after_fingerprint():
     assert cls == "personal" and sh and all(isinstance(x, int) for x in sh)
 
 
+def test_fingerprint_is_keyed_so_it_cannot_be_reversed_with_a_table():
+    """Without SERVER_SECRET, hashing every short piece must not reveal which pieces a note had."""
+    import hashlib
+    import zlib
+    note = "video call from fake police officer demanding money"
+    _, sh = note_fingerprint(note)
+    padded = f" {note} "
+    pieces = [padded[i:i + 4].encode() for i in range(len(padded) - 3)]
+    unkeyed = {zlib.crc32(p) for p in pieces} | {int.from_bytes(hashlib.blake2b(p, digest_size=4).digest(), "little") for p in pieces}
+    assert not sh & unkeyed
+    assert note_fingerprint(note)[1] == sh          # same note, same fingerprint: copy detection still works
+
+
 # --- crews across numbers (FR-T6b) ----------------------------------------------
 
 def test_crew_needs_three_accounts_together_elsewhere():

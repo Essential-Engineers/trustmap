@@ -113,7 +113,7 @@ curl -X POST -H 'Content-Type: application/json' --data-binary @licenses/demo-lo
 
 ## Privacy
 
-- **Reporters are anonymous.** `reporter_id` and `ip_prefix` are stored only as keyed hashes. The note is never stored, only a fingerprint used to spot copy-paste. Only the area pincode is kept; no name, phone number or exact location.
+- **Reporters are anonymous.** `reporter_id` and `ip_prefix` are stored only as keyed hashes. The note is never stored, only a fingerprint used to spot copy-paste: each 4-character piece is hashed with a key derived from the server secret, so the note can't be rebuilt from it. Only the area pincode is kept; no name, phone number or exact location.
 - **Numbers stay masked** (`98XXXXX210`) until 3 independent people have reported them, and times are rounded to the hour until then.
 - **The map** uses each area's official point, never a reporter's location.
 - **Wording** says "Reported by 7 people near you", never "scammer" or "fraud".

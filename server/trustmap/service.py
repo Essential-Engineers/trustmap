@@ -1,7 +1,7 @@
 """Business logic behind the API contract (brief Appendix A, SRS sections 2, 5, 6).
 
 Privacy: reporter_id and ip_prefix are hashed with SERVER_SECRET before they
-touch the database; the note is reduced to a fingerprint and dropped.
+touch the database; the note is reduced to a keyed fingerprint and dropped.
 """
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ import ipaddress
 import json
 import logging
 import math
-import os
 import re
 import secrets
 import time
@@ -22,6 +21,7 @@ from . import trust
 from .db import Database
 from .mask import display_value
 from .normalise import TYPES, InvalidIdentifier, normalise
+from .secret import SECRET
 
 log = logging.getLogger("trustmap")
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -54,18 +54,6 @@ class ApiError(Exception):
     def __init__(self, status: int, code: str, commit: bool = False):
         super().__init__(code)
         self.status, self.code, self.commit = status, code, commit
-
-
-def _secret() -> bytes:
-    s = os.environ.get("SERVER_SECRET")
-    if not s:
-        log.warning("SERVER_SECRET not set; using an ephemeral secret (dev only)")
-        s = secrets.token_hex(32)
-        os.environ["SERVER_SECRET"] = s
-    return s.encode()
-
-
-SECRET = _secret()
 
 
 def h(value: str) -> str:

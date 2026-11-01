@@ -24,15 +24,17 @@ Rule summary (thresholds in config/trust.yaml):
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import struct
 import unicodedata
-import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+
+from .secret import NOTE_KEY
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 CFG = yaml.safe_load((CONFIG_DIR / "trust.yaml").read_text(encoding="utf-8"))
@@ -89,9 +91,25 @@ def note_fingerprint(note: str | None, identifier_value: str = "") -> tuple[str,
         cls = "short" if specific else "generic"
     else:
         cls = "personal" if specific else "vague"
+    return cls, _shingles(text)
+
+
+# Each overlapping 4-character piece is hashed with a key derived from SERVER_SECRET (keyed BLAKE2b,
+# 32 bits). Equal pieces still match, so copy-paste detection works, but without the secret nobody can
+# build a table of all short pieces and stitch a note back together from the stored fingerprint.
+_PIECE_HASH = hashlib.blake2b(key=NOTE_KEY, digest_size=4)
+
+
+def _shingles(text: str) -> frozenset[int]:
+    if not text:
+        return frozenset()
     padded = f" {text} "
-    shingles = frozenset(zlib.crc32(padded[i:i + 4].encode("utf-8")) for i in range(max(0, len(padded) - 3))) if text else frozenset()
-    return cls, shingles
+    out = set()
+    for i in range(len(padded) - 3):
+        h = _PIECE_HASH.copy()
+        h.update(padded[i:i + 4].encode("utf-8"))
+        out.add(int.from_bytes(h.digest(), "little"))
+    return frozenset(out)
 
 
 def pack_shingles(s: frozenset[int]) -> bytes:
