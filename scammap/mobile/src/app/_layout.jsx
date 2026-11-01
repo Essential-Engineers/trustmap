@@ -16,6 +16,8 @@ import { C } from '../ui/theme'
 
 SplashScreen.preventAutoHideAsync()
 
+export { default as ErrorBoundary } from '../ui/Crash'
+
 export default function RootLayout() {
   const [fonts] = useFonts({
     Anek400: AnekDevanagari_400Regular, Anek500: AnekDevanagari_500Medium, Anek600: AnekDevanagari_600SemiBold,

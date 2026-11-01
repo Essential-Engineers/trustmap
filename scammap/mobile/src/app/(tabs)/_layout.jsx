@@ -5,6 +5,8 @@ import { useT } from '../../lib/i18n'
 import { Icon, T } from '../../ui/kit'
 import { C, R } from '../../ui/theme'
 
+export { default as ErrorBoundary } from '../../ui/Crash'
+
 const TABS = [
   { name: 'index', icon: 'home', label: 'nav.home' },
   { name: 'check', icon: 'search', label: 'nav.check' },
@@ -13,7 +15,8 @@ const TABS = [
 ]
 
 // Material 3 navigation bar: the active icon sits in a tonal pill.
-function NavBar({ state, navigation }) {
+// Expo Router 58 passes navigateToTab(routeKey) to a custom tab bar; there is no navigation prop.
+function NavBar({ state, navigateToTab }) {
   const { t } = useT()
   const ins = useSafeAreaInsets()
   return (
@@ -24,7 +27,7 @@ function NavBar({ state, navigation }) {
         const on = state.index === i
         return (
           <Pressable key={route.key} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: 'center', gap: 4 }}
-            onPress={() => { if (!on) navigation.navigate(route.name, {}) }}>
+            onPress={() => { if (!on) navigateToTab(route.key) }}>
             <View style={{ backgroundColor: on ? C.pc : 'transparent', borderRadius: R.full, paddingHorizontal: 20, paddingVertical: 4 }}>
               <Icon name={tab.icon} size={22} color={on ? C.onPc : C.mute} />
             </View>

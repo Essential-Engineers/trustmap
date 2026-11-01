@@ -46,7 +46,15 @@
       ]
     ],
     "extra": {
-      "apiBase": "https://trsutmap-cyberforge.centralindia.cloudapp.azure.com"
+      "apiBase": "https://trsutmap-cyberforge.centralindia.cloudapp.azure.com",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "eedf0429-73ca-49a1-8623-ab72ccaa6120"
+      }
     }
   }
 }
