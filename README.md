@@ -12,16 +12,17 @@ TrustMap's core is a fake-report detector that **counts independent people, not 
 ## Contents
 
 1. [How it meets the brief](#how-it-meets-the-brief)
-2. [Try it in two minutes](#try-it-in-two-minutes)
-3. [How fake reports are stopped](#how-fake-reports-are-stopped)
-4. [Results](#results)
-5. [Licence](#licence)
-6. [Privacy](#privacy)
-7. [API](#api)
-8. [Run it yourself](#run-it-yourself)
-9. [Tests](#tests)
-10. [Project layout and stack](#project-layout-and-stack)
-11. [Known limits](#known-limits)
+2. [Architecture](#architecture)
+3. [Try it in two minutes](#try-it-in-two-minutes)
+4. [How fake reports are stopped](#how-fake-reports-are-stopped)
+5. [Results](#results)
+6. [Licence](#licence)
+7. [Privacy](#privacy)
+8. [API](#api)
+9. [Run it yourself](#run-it-yourself)
+10. [Tests](#tests)
+11. [Project layout and stack](#project-layout-and-stack)
+12. [Known limits](#known-limits)
 
 ## How it meets the brief
 
@@ -36,6 +37,12 @@ TrustMap's core is a fake-report detector that **counts independent people, not 
 | Bonus: verified numbers | The brief's verified list (helplines, banks, government sites) always returns `VERIFIED_BUSINESS` |
 | Bonus: dispute | A business can dispute a number. It is held at `SUSPICIOUS` for up to 7 days while an admin reviews it |
 | Bonus: fake reports never alert | Coordinated and spam reports are excluded from the map and alerts by design |
+
+## Architecture
+
+![TrustMap architecture: the website, the Android app, the judges' test tool and the licence file all reach one FastAPI server over HTTPS; every request passes the licence check before the API and the trust engine, which store verdicts in SQLite](images/architecture.png)
+
+One FastAPI server on an Azure VM answers the website, the Android app and the judges' test tool over HTTPS. Caddy handles the certificates. The licence is checked on every request. The trust engine scores each report as it arrives and re-scores every number every 30 seconds, then stores the verdict in SQLite, so a lookup only reads a stored answer. No request calls an outside service or AI.
 
 ## Try it in two minutes
 
@@ -55,6 +62,8 @@ python3 -m venv .venv && .venv/bin/pip install -r server/requirements-dev.txt
 ## How fake reports are stopped
 
 Every report passes through six layers. Anything coordinated is folded into one "actor" that counts as one person.
+
+![The detector pipeline: a report passes validation (junk gets 400), rate limits (spam gets 429 and a strike), note grading, groups and rings, the burst detector and crews, then the verdict; the map and alerts count trusted reports only](images/detector-pipeline.png)
 
 | Layer | What it does | Stops |
 |---|---|---|
@@ -187,6 +196,7 @@ scripts/           demo.py, make_license.py
 tests/             unit, API, fuzz, simulator, live scenarios, load
 deploy/            deploy script and Caddy config
 licenses/          the long demo licence
+images/            README diagrams
 ```
 
 | Part | Built with |

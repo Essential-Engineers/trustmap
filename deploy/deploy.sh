@@ -9,7 +9,7 @@ VM="${VM:-trustmap}"
 rsync -az --delete \
   --exclude .venv --exclude __pycache__ --exclude .pytest_cache \
   --exclude 'app/node_modules' --exclude 'mobile' --exclude .env --exclude '*.db' \
-  --exclude /.git --exclude /docs --exclude /scammap --exclude /.claude --exclude '/*.md' --exclude '/*.pdf' --exclude /guide-img \
+  --exclude /.git --exclude /docs --exclude /scammap --exclude /.claude --exclude '/*.md' --exclude '/*.pdf' --exclude /guide-img --exclude /images \
   ./ "$VM:~/trustmap/"
 
 ssh "$VM" 'cd ~/trustmap && sudo docker compose up -d --build && sudo docker compose ps'
