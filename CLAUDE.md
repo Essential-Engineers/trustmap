@@ -8,10 +8,10 @@ Mitigata CyberForge hackathon, Problem 03. **We are inside the 24-hour coding wi
 - `scammap/docs/DETECTOR.md`: how the fake-report detector works, the four tricks traced step by step, test tools, scorecard and limits. Keep it in sync with `trust.py`.
 - `scammap/docs/PRD.md`: scoring table, features, acceptance criteria, open questions.
 - `scammap/docs/BUILD-PLAN.md`: hour-by-hour plan, team split, cut line.
-- `scammap-research.md`: background research (pre-brief; partly superseded by the brief).
+- `scammap/docs/BACKGROUND-RESEARCH.md`: background research (pre-brief; partly superseded by the brief).
 
 ## What we build
-An Android app (Capacitor wrapper, built **last**) plus the same app as a mobile website, and a public HTTPS server. Features:
+An Android app (React Native with Expo, `scammap/mobile`) plus a mobile website with the same features, and a public HTTPS server. Features:
 1. Report (< 60 s, icons, Hindi).
 2. Lookup (< 0.5 s; 4 verdicts).
 3. 7-day map by area.
@@ -75,7 +75,8 @@ CLAUDE.md, README.md (judges run from this), community_scam_map.pdf
 scammap/
   docs/        PRD, SRS, BUILD-PLAN
   server/      FastAPI app (normalise, mask, trust, alerts, license, api)
-  app/         React + Vite mobile web app (en/hi), later Capacitor Android
+  app/         React + Vite mobile web app (en/hi)
+  mobile/      React Native (Expo) Android app (en/hi), APK via EAS cloud build
   config/      trust.yaml, generic_notes.yaml
   data/        areas.csv, verified.csv (from brief appendix B and C)
   scripts/     make_license.py (signs with the private key from ~/.trustmap)
@@ -84,7 +85,7 @@ scammap/
 
 ## Stack
 - Python 3.12, FastAPI, SQLite (WAL), PyNaCl (Ed25519), tldextract (offline suffix list), pytest.
-- React + Vite, Leaflet, Capacitor.
+- React + Vite, Leaflet (website); React Native with Expo SDK 58, MapLibre + OpenFreeMap in a WebView (Android app).
 - Verify library versions and APIs on their registries or docs before pinning; don't guess.
 
 ## Working conventions
@@ -105,7 +106,7 @@ scammap/
 - **Next:**
   1. Detector hardening beyond the brief (`PROGRESS.md` backlog).
   2. Real-phone timing and a Hindi review.
-  3. Android APK (Capacitor) last.
+  3. Android APK: test in Expo Go first (`npx expo start --go --tunnel`, open the `exps://` URL), then `eas build -p android --profile preview`.
   4. Licence demo rehearsal, video, the 5-minute licence at demo time.
 - Open questions awaiting organiser answers: PRD section 11.
 - Team notes: `PROGRESS.md` (gitignored).

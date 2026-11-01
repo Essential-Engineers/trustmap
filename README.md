@@ -12,7 +12,7 @@ Check a phone number, UPI ID, link or SMS sender before you trust it, and warn t
 | Alerts | Only when something is unusual: a spike or a new scam type |
 | Dispute | A business can contest a number. The review always ends |
 
-**The app:** open the live address on a phone. The mobile website is served by the same server, in English and Hindi, with no login. The Android build wraps the same app. The server implements the brief's API exactly.
+**The app:** open the live address on a phone. The mobile website is served by the same server, in English and Hindi, with no login. The Android app (`scammap/mobile`) is a native React Native app with the same features, plus sharing a scam message into it. The server implements the brief's API exactly.
 
 ## Run it
 
@@ -166,7 +166,8 @@ scammap/
   config/            trust.yaml (all thresholds), word lists
   data/              the brief's 25 areas and verified numbers
   app/               mobile web app (React + Vite + Leaflet, English and Hindi)
-  scripts/           make_license.py
+  mobile/            Android app (React Native with Expo, built with EAS)
+  scripts/           make_license.py, demo.py
   tests/             unit, API, live scenarios, load, simulator
-  docs/              DETECTOR, SRS, PRD, build plan
+  docs/              DETECTOR, SRS, PRD, design and research notes, build plan
 ```

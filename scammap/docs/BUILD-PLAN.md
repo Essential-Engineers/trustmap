@@ -27,7 +27,7 @@ Based on the brief's suggested stages. **No code before the event starts:** that
 | Licence | PyNaCl (Ed25519) |
 | URL suffixes | `tldextract` with its bundled suffix list (no network) |
 | Frontend | React + Vite, mobile-first; Leaflet for the map; JSON i18n (en, hi) |
-| Android | Capacitor wrapping the web build; APK via Gradle |
+| Android | React Native with Expo; APK via EAS cloud build (switched from Capacitor on 1 Nov) |
 | Tests | pytest; a small Python scenario generator; a load script |
 | Deploy | Dockerfile; host-provided TLS or a reverse proxy |
 
@@ -52,7 +52,7 @@ Freeze in the first hour: the endpoint shapes (SRS section 2), the database tabl
 | H11 to H14 | 4: map, alerts, masking | Map screen; alerts list | Tune thresholds on S1 to S9 | Logging hygiene (NFR-PR1); load test round 1 | `/map`, `/alerts` (FR-A1 to A3), scenarios S11 to S15 |
 | H14 to H17 | 5: licence | Expired screen + `/license` polling | S16 dispute; reputation farming check | Licence: sign script, verify, middleware, hot swap, clock rollback (FR-L1 to L7) | Licence drill script; privacy audit (database + logs) |
 | H17 to H19 | 6: everything on the server; licence demo × 3 | Point the app at the live URL; phone testing | Full scenario run against the **live** server | Final deploy; load test round 2 | **Licence demo rehearsed 3 times** on the live server |
-| H19 to H22 | 7: Hindi/icons, README, pitch | Hindi pass; stopwatch tests with 5 people; **Android APK build** (Capacitor) and install on a phone | README trust rules (with the worked table) | README licence + API + deploy | Demo video (≤ 3 min); generate the two licence files |
+| H19 to H22 | 7: Hindi/icons, README, pitch | Hindi pass; stopwatch tests with 5 people; **Android APK build** (Expo, EAS) and install on a phone | README trust rules (with the worked table) | README licence + API + deploy | Demo video (≤ 3 min); generate the two licence files |
 | H22 to H24 | Buffer | APK fixes | Final tuning freeze | Freeze deploy; verify secrets aren't in Git | Submission checklist |
 
 Android is built last, as you asked. Because the APK wraps the same web build, the mobile website is fully working first and stays as the fallback submission.

@@ -445,7 +445,7 @@ The smart tier is the bar for the next work. Smart bombing on a single number lo
 ### Other tests
 - `tests/test_trust.py`: unit tests for each rule and each trick variant above.
 - `tests/test_api.py`: the API contract, including the `why` field and a check that the database holds no raw reporter IDs, IP prefixes or notes.
-- `tests/scenarios/run_live.py`: 18 scenarios against the live server.
+- `tests/scenarios/run_live.py`: 19 scenarios against the live server.
 - `tests/load/load_test.py`: 5,000 reports with 16 parallel clients. Lookups take about 2 ms on the server.
 
 ---

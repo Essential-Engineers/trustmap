@@ -31,7 +31,7 @@ The server holds the trust rules, lookup, map, alerts, disputes and licence enfo
 ### 1.2 Architecture
 
 ```
- Android app (Capacitor wrapper)  ─┐
+ Android app (React Native, Expo) ─┐
  Mobile website (same React build)─┼─ HTTPS ─> Reverse proxy (TLS) ─> FastAPI server ─> SQLite (WAL) on persistent disk
  Judges' test tool ────────────────┘                                      │
                                                                           ├─ licence middleware (every request)
@@ -460,7 +460,7 @@ Window anchor: `now` = server clock. Inputs: **trusted** reports only, counted o
 ### 8.4 Deployment
 - **NFR-D1** Public HTTPS URL with a valid certificate. The deploy is one command (Docker image), with a persistent volume for SQLite. Secrets come from environment variables.
 - **NFR-D2** README sections: run locally; deploy; trust rules (with the worked table from FR-T7); licence (with the 4-step demo commands); privacy; API.
-- **NFR-D3** The Android APK is built from the same web bundle with Capacitor, pointing at the live server URL. It is a signed debug or release build, installable by sideloading.
+- **NFR-D3** The Android APK is a React Native (Expo) app in `mobile/`, pointing at the live server URL. It is built in Expo's cloud (EAS, `preview` profile) and installed by sideloading.
 
 ---
 

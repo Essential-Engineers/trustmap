@@ -34,3 +34,8 @@ scammap/app/android/app/build/
 # Team-only notes
 PROGRESS.md
 DETECTOR-STEPS.md
+GUIDE.md
+guide-img/
+
+# Local Claude Code settings
+.claude/
