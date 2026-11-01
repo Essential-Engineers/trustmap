@@ -9,3 +9,4 @@ app/dist/
 *.db
 *.key
 .env
+mobile/

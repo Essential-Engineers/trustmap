@@ -37,6 +37,14 @@ cd scammap/app && npm ci && npm run dev      # http://localhost:5173, API calls 
 npm run build                                # production build into app/dist
 ```
 
+**The Android app** (`scammap/mobile`, React Native with Expo SDK 58; talks to the live server). The APK is built in Expo's cloud, so no Android SDK is needed:
+```bash
+cd scammap/mobile && npm ci
+npx eas-cli@latest login                                 # once, with a free Expo account
+npx eas-cli@latest build -p android --profile preview    # prints a link and QR code to install the APK
+```
+To share a scam message into the app: in WhatsApp or Messages, tap Share, then TrustMap. It checks every number and link in it.
+
 **With Docker** (HTTPS via Caddy; the image builds the app too), on any VM with ports 80 and 443 open:
 1. Put `DOMAIN`, `SERVER_SECRET` and optionally `ADMIN_KEY` in `scammap/.env`.
 2. Run `cd scammap && docker compose up -d --build`.

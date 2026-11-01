@@ -8,7 +8,7 @@ VM="${VM:-trustmap}"
 
 rsync -az --delete \
   --exclude .venv --exclude __pycache__ --exclude .pytest_cache \
-  --exclude 'app/node_modules' --exclude .env --exclude '*.db' \
+  --exclude 'app/node_modules' --exclude 'mobile' --exclude .env --exclude '*.db' \
   ./ "$VM:~/trustmap/"
 
 ssh "$VM" 'cd ~/trustmap && sudo docker compose up -d --build && sudo docker compose ps'
