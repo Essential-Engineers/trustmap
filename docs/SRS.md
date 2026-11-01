@@ -385,7 +385,7 @@ Window anchor: `now` = server clock. Inputs: **trusted** reports only, counted o
   prior  = trusted reports in p with type t, occurred_at in (now - 31d, now - 24h]
   alert if recent >= NEW_TYPE_MIN_GROUPS and prior == 0
   ```
-  `NEW_TYPE_MIN_GROUPS` defaults to 1 to match the brief literally. Set it to 2 if the organisers confirm it's allowed (PRD open question 2).
+  `NEW_TYPE_MIN_GROUPS` defaults to 1 to match the brief literally. Set it to 2 if the organisers confirm it's allowed (an open question to the organisers).
 - **FR-A3** Fake reports cannot alert by construction: coordinated actors (FR-T4d, FR-T6), spam groups (FR-T4e), verified-identifier reports and 429/400 reports are never trusted, and a group counts once.
 
 ---

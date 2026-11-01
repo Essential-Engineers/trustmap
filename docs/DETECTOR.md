@@ -369,7 +369,6 @@ Each family and tier has its own seed, so adding a family never changes the othe
 **Regression gate:** `--gate tests/sim/baseline.json` exits 1 if any fake family rises or any real family falls. The brief tier gets no slack; the others get `--tol` percentage points (default 1). Re-baseline only after an accepted improvement.
 
 ```bash
-cd scammap
 .venv/bin/python tests/sim/simulate.py --n 300 --seed 11                 # scorecard
 .venv/bin/python tests/sim/simulate.py --n 120 --seed 4 \
     --set burst.sameness_share=0.6 --fails fails.json                     # try a threshold, keep failures

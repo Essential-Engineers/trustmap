@@ -2,7 +2,9 @@
 
 Check a phone number, UPI ID, link or SMS sender before you trust it, and warn the people near you when it's a scam. Built for Mitigata CyberForge, Problem 03.
 
-**Live server:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com
+**Live server and mobile website:** https://trsutmap-cyberforge.centralindia.cloudapp.azure.com
+
+**Android app (APK):** [download TrustMap for Android](https://expo.dev/artifacts/eas/AHp2a_WZ6AvSqkQQbXhfTlFHrD6jOpCcgJDqunFmfrQ.apk). On the phone, allow installing apps from your browser when asked.
 
 | | |
 |---|---|
@@ -12,12 +14,11 @@ Check a phone number, UPI ID, link or SMS sender before you trust it, and warn t
 | Alerts | Only when something is unusual: a spike or a new scam type |
 | Dispute | A business can contest a number. The review always ends |
 
-**The app:** open the live address on a phone. The mobile website is served by the same server, in English and Hindi, with no login. The Android app (`scammap/mobile`) is a native React Native app with the same features, plus sharing a scam message into it. The server implements the brief's API exactly.
+**The app:** open the live address on a phone. The mobile website is served by the same server, in English and Hindi, with no login. The Android app (`mobile/`) is a native React Native app with the same features, plus sharing a scam message into it. The server implements the brief's API exactly.
 
 ## Run it
 
 ```bash
-cd scammap
 python3 -m venv .venv && .venv/bin/pip install -r server/requirements-dev.txt
 SERVER_SECRET=dev .venv/bin/uvicorn trustmap.main:app --app-dir server --port 8000
 ```
@@ -29,25 +30,25 @@ curl -X POST -H 'Content-Type: application/json' --data-binary @licenses/demo-lo
 curl 'localhost:8000/lookup?type=phone&value=1930'          # VERIFIED_BUSINESS
 ```
 
-Then open http://localhost:8000 for the app; it's served from `scammap/app/dist` once built.
+Then open http://localhost:8000 for the app; it's served from `app/dist` once built.
 
 **The app, for development:**
 ```bash
-cd scammap/app && npm ci && npm run dev      # http://localhost:5173, API calls go to localhost:8000
+cd app && npm ci && npm run dev              # http://localhost:5173, API calls go to localhost:8000
 npm run build                                # production build into app/dist
 ```
 
-**The Android app** (`scammap/mobile`, React Native with Expo SDK 58; talks to the live server). The APK is built in Expo's cloud, so no Android SDK is needed:
+**The Android app** (`mobile/`, React Native with Expo SDK 58; talks to the live server). The APK is built in Expo's cloud, so no Android SDK is needed:
 ```bash
-cd scammap/mobile && npm ci
+cd mobile && npm ci
 npx eas-cli@latest login                                 # once, with a free Expo account
 npx eas-cli@latest build -p android --profile preview    # prints a link and QR code to install the APK
 ```
 To share a scam message into the app: in WhatsApp or Messages, tap Share, then TrustMap. It checks every number and link in it.
 
 **With Docker** (HTTPS via Caddy; the image builds the app too), on any VM with ports 80 and 443 open:
-1. Put `DOMAIN`, `SERVER_SECRET` and optionally `ADMIN_KEY` in `scammap/.env`.
-2. Run `cd scammap && docker compose up -d --build`.
+1. Put `DOMAIN`, `SERVER_SECRET` and optionally `ADMIN_KEY` in `.env` at the repo root.
+2. Run `docker compose up -d --build`.
 
 ## Fake reports: how the trust rules work
 
@@ -64,11 +65,11 @@ We count **independent voices, not reports.** Anything coordinated counts as **o
 - Every trick in the brief: **0% wrongly labelled a scam, 0% fake alerts.**
 - Real scams: **99 to 100% confirmed** (campaigns, local waves, cases with only 3 or 4 victims).
 
-Full explanation, worked examples and limits: **[scammap/docs/DETECTOR.md](scammap/docs/DETECTOR.md)**.
+Full explanation, worked examples and limits: **[docs/DETECTOR.md](docs/DETECTOR.md)**.
 
 **See it live in 30 seconds** (fresh random numbers, public API only, safe on the live server):
 ```bash
-cd scammap && .venv/bin/python scripts/demo.py --base https://trsutmap-cyberforge.centralindia.cloudapp.azure.com
+.venv/bin/python scripts/demo.py --base https://trsutmap-cyberforge.centralindia.cloudapp.azure.com
 ```
 1. 40 friends bomb a real bakery: `SUSPICIOUS`, counted as 1 person, number masked, no alert.
 2. 7 unrelated victims: `KNOWN_SCAM`, counted as 7 people.
@@ -82,7 +83,7 @@ cd scammap && .venv/bin/python scripts/demo.py --base https://trsutmap-cyberforg
 
 **What if the friends tick "screenshot" or write long stories?** A screenshot or loss is a tick box, so it never proves independence. A long story only counts as a witness if it is on topic for the scam type picked: a bakery complaint filed as "digital arrest" is not. Bombing where up to half the friends tick "screenshot": 0%.
 
-**Why not machine learning?** There is no labelled data, the brief wants rules we can explain, and every verdict here comes with its reasons. The rules are fixed weights and thresholds in `scammap/config/trust.yaml`.
+**Why not machine learning?** There is no labelled data, the brief wants rules we can explain, and every verdict here comes with its reasons. The rules are fixed weights and thresholds in `config/trust.yaml`.
 
 **How do you know the thresholds are right?** We measured them:
 - 21 kinds of fake and real cases, 300 random scenarios each;
@@ -108,7 +109,6 @@ A licence is a small JSON file (`licensee`, `expires_at`, `signature`), signed w
 
 **The 4-step demo:**
 ```bash
-cd scammap
 B=https://trsutmap-cyberforge.centralindia.cloudapp.azure.com
 curl $B/license                                                                     # 1. who and until when
 .venv/bin/python scripts/make_license.py sign --licensee "Demo Bank" --minutes 5 -o demo-5min.json
@@ -146,12 +146,11 @@ Dispute review for the operator needs the `X-Admin-Key` header:
 - `GET /admin/challenges`;
 - `POST /admin/challenges/{id}` with `{"decision": "approve" | "reject"}`.
 
-Full specification: [scammap/docs/SRS.md](scammap/docs/SRS.md).
+Full specification: [docs/SRS.md](docs/SRS.md).
 
 ## Tests
 
 ```bash
-cd scammap
 .venv/bin/pytest -q                                         # unit and API tests
 .venv/bin/python tests/sim/simulate.py --n 300 --seed 11    # attack simulator scorecard
 .venv/bin/python tests/sim/world.py --seed 21 --shuffle     # everything in one server
@@ -161,13 +160,12 @@ cd scammap
 ## Layout
 
 ```
-scammap/
-  server/trustmap/   API, trust rules, licence, normalisation, masking
-  config/            trust.yaml (all thresholds), word lists
-  data/              the brief's 25 areas and verified numbers
-  app/               mobile web app (React + Vite + Leaflet, English and Hindi)
-  mobile/            Android app (React Native with Expo, built with EAS)
-  scripts/           make_license.py, demo.py
-  tests/             unit, API, live scenarios, load, simulator
-  docs/              DETECTOR, SRS, PRD, design and research notes, build plan
+server/trustmap/   API, trust rules, licence, normalisation, masking
+config/            trust.yaml (all thresholds), word lists
+data/              the brief's 25 areas and verified numbers
+app/               mobile web app (React + Vite + Leaflet, English and Hindi)
+mobile/            Android app (React Native with Expo, built with EAS)
+scripts/           make_license.py, demo.py
+tests/             unit, API, live scenarios, load, simulator
+docs/              DETECTOR, SRS, design and research notes, build plan
 ```

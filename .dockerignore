@@ -10,3 +10,9 @@ app/dist/
 *.key
 .env
 mobile/
+.git/
+*.md
+*.pdf
+guide-img/
+scammap/
+.claude/

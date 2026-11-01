@@ -22,7 +22,6 @@ venv/
 # Node / app builds
 node_modules/
 dist/
-scammap/app/android/app/build/
 *.apk
 *.aab
 
@@ -37,5 +36,7 @@ DETECTOR-STEPS.md
 GUIDE.md
 guide-img/
 
-# Local Claude Code settings
+# Local Claude Code settings and team-only planning docs
 .claude/
+CLAUDE.md
+docs/PRD.md

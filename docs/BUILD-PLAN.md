@@ -8,14 +8,14 @@ Based on the brief's suggested stages. **No code before the event starts:** that
 
 | # | Task | Owner |
 |---|---|---|
-| 1 | Ask the organisers the PRD open questions (coding window; NEW_TYPE minimum; unknown pincodes; duplicate `report_id`; map counts; licence upload format) | Lead |
+| 1 | Ask the organisers the open questions (coding window; NEW_TYPE minimum; unknown pincodes; duplicate `report_id`; map counts; licence upload format) | Lead |
 | 2 | Choose the host. It must keep the service warm (no idle sleep, NFR-P3), support a Docker image, a persistent disk and HTTPS. Create the account and check the free-tier limits now. Fallback: a small always-on VM with a reverse proxy for TLS | P3 |
 | 3 | Create an empty Git repository (no code). Decide the branch rules | P3 |
 | 4 | Read the SRS end to end; agree on the thresholds in SRS section 5 as starting values | All |
 | 5 | Install the Android toolchain (Android Studio, SDK, a test phone with USB debugging). Check that Capacitor's current version supports the installed Android SDK. Verify versions on their sites; don't rely on memory | P4 |
 | 6 | Collect real-looking scam note samples in English, Hindi and Hinglish (from news reports and public datasets) for test scenarios S5 to S7. Text only, no code | P2 |
 | 7 | Prepare the Hindi strings for the report, lookup and expired screens, reviewed by a native speaker | P1 |
-| 8 | Draft the README trust-rules and licence explanations from the PRD and SRS | Lead |
+| 8 | Draft the README trust-rules and licence explanations from the SRS | Lead |
 | 9 | Rehearse the pitch outline and the licence demo steps on paper | All |
 
 ## 2. Stack (verify versions at the event; pin in lockfiles)
