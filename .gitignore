@@ -36,7 +36,8 @@ DETECTOR-STEPS.md
 GUIDE.md
 guide-img/
 
-# Local Claude Code settings and team-only planning docs
+# Local only: Claude Code settings, team docs and the organisers' brief
 .claude/
 CLAUDE.md
-docs/PRD.md
+docs/
+community_scam_map.pdf

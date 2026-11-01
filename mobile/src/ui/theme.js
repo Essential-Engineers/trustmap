@@ -1,4 +1,4 @@
-// "Expressive": Material 3 Expressive for TrustMap (docs/design/native-directions.html, direction B).
+// "Expressive": Material 3 Expressive for TrustMap.
 // Tonal blue for the interface; each verdict has its own colour family and its own shape.
 
 export const C = {

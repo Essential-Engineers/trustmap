@@ -8,8 +8,6 @@ TrustMap's core is a fake-report detector that **counts independent people, not 
 |---|---|
 | **Website and API** | https://trsutmap-cyberforge.centralindia.cloudapp.azure.com (works on any phone browser) |
 | **Android app** | [Download the APK](https://expo.dev/artifacts/eas/AHp2a_WZ6AvSqkQQbXhfTlFHrD6jOpCcgJDqunFmfrQ.apk). Allow installing from your browser when the phone asks |
-| **How the detector works** | [docs/DETECTOR.md](docs/DETECTOR.md) |
-| **Full specification** | [docs/SRS.md](docs/SRS.md) |
 
 ## Contents
 
@@ -71,8 +69,6 @@ Every report passes through six layers. Anything coordinated is folded into one 
 
 Every rule is deterministic and explainable. There is no machine learning and no outside call, and no rule names a specific number. All thresholds are in [config/trust.yaml](config/trust.yaml). Every `/lookup` reply carries `why` reasons built from counts only, for example *"40 reports counted as 1 independent person"*.
 
-Worked examples, the four tricks traced step by step, and the reasoning behind each rule: [docs/DETECTOR.md](docs/DETECTOR.md).
-
 ## Results
 
 We never tuned on hand-picked numbers. The tools below generate fresh random data on every run.
@@ -86,7 +82,7 @@ We never tuned on hand-picked numbers. The tools below generate fresh random dat
 | Unit, API and fuzz tests | 218 pass |
 | Lookup speed | About 2 ms on the server; p99 about 63 ms from a laptop including the network (budget 500 ms) |
 
-A regression gate (`tests/sim/simulate.py --gate`) fails if any fake family rises or any real family falls. The full scorecard, including harder attacks beyond the brief, is in [docs/DETECTOR.md](docs/DETECTOR.md#9-how-we-know-it-works).
+A regression gate (`tests/sim/simulate.py --gate`) fails if any fake family rises or any real family falls. The simulator also runs harder attacks beyond the brief; what still gets through is listed under [Known limits](#known-limits).
 
 ## Licence
 
@@ -131,7 +127,7 @@ Exactly as in the brief's Appendix A. The contract endpoints need no login.
 | `POST /challenges` | Dispute a number |
 | `GET` / `POST /license` | Show or install a licence |
 
-Extra reply fields: `why` (reasons for the verdict), `dispute` (dispute status) and `verified_name`. Dispute review for the operator uses `GET /admin/challenges` and `POST /admin/challenges/{id}` with `{"decision": "approve" | "reject"}`, and needs the `X-Admin-Key` header. Full details: [docs/SRS.md](docs/SRS.md).
+Extra reply fields: `why` (reasons for the verdict), `dispute` (dispute status) and `verified_name`. Dispute review for the operator uses `GET /admin/challenges` and `POST /admin/challenges/{id}` with `{"decision": "approve" | "reject"}`, and needs the `X-Admin-Key` header.
 
 ## Run it yourself
 
@@ -191,7 +187,6 @@ mobile/            Android app (React Native with Expo)
 scripts/           demo.py, make_license.py
 tests/             unit, API, fuzz, simulator, live scenarios, load
 deploy/            deploy script and Caddy config
-docs/              detector, specification, design and research notes
 licenses/          the long demo licence
 ```
 
