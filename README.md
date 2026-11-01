@@ -22,7 +22,6 @@ TrustMap's core is a fake-report detector that **counts independent people, not 
 9. [Tests](#tests)
 10. [Project layout and stack](#project-layout-and-stack)
 11. [Known limits](#known-limits)
-12. [Questions we expect](#questions-we-expect)
 
 ## How it meets the brief
 
@@ -203,17 +202,3 @@ licenses/          the long demo licence
 - **Real victims whose notes all follow one sentence template** are confirmed 74% of the time, against 100% when they write in their own words.
 - **`reporter_id` and `ip_prefix` come from the client**, so they are treated as hints, not proof. That is why notes, timing, area, scam type and history also count.
 - **The crew rule** assumes the test tool uses fresh reporter IDs or a pool of 200 or more people. It can be switched off with one line (`lockstep.enabled` in `config/trust.yaml`).
-
-## Questions we expect
-
-**Why wasn't the bakery labelled a scam?** The 40 reports arrived within 2 hours, from one area, with empty or one-word notes, from accounts with no confirmed reports. That is a coordinated wave, so all 40 count as one person. One person is below the 3 needed, so the number stays `SUSPICIOUS`, masked, and off the map and alerts. The lookup's `why` says exactly this.
-
-**What stops someone making 20 accounts?** Accounts on one connection are one person. Accounts spread over networks but behaving alike fold into one actor. Accounts reused across several numbers are a crew. Fake accounts over 2 to 4 networks reach `KNOWN_SCAM` 2.3% of the time in the simulator.
-
-**What if the friends tick "screenshot" or write long stories?** A ticked box proves nothing, so it never makes a report independent. A long story only counts as a witness if it matches the scam type picked: a bakery complaint filed as "digital arrest" does not. Bombing where up to half the friends tick "screenshot": 0%.
-
-**Why not machine learning?** There is no labelled data, the brief asks for rules we can explain, and every verdict needs its reasons. Fixed rules give the same answer every time, in milliseconds, with no outside call.
-
-**How do you protect real businesses?** The verified list always wins. Numbers stay masked below 3 independent people. Wording says "reported", never "scammer". The owner can dispute, which holds the number below `KNOWN_SCAM` for up to 7 days while an admin reviews it.
-
-**Can a scammer dispute their own number to hide it?** For 7 days at most, and only once. If 3 new people report it during the review, it is marked contested, and the admin can reject the dispute at once.
