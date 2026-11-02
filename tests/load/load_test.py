@@ -1,16 +1,18 @@
-"""Load test: bulk-load reports like the judges' tool, then time lookups (NFR-P1).
+"""Load test: bulk-load reports from many simulated people, then time lookups (NFR-P1).
 
 Loads --reports reports over many identifiers with --workers parallel senders,
 then runs lookups for --seconds (long enough to overlap the 30 s background
 re-score) and prints latency percentiles.
 
-    python tests/load/load_test.py --base http://127.0.0.1:8765 --reset [--pool 300]
+    python tests/load/load_test.py --base http://127.0.0.1:8765 [--reset] [--pool 300]
+(--reset wipes ALL reports first and needs ADMIN_KEY in the environment)
 """
 from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
 import datetime as dt
+import os
 import random
 import statistics
 import sys
@@ -82,7 +84,8 @@ def main() -> None:
     PEOPLE.extend(("r_" + uuid.uuid4().hex[:8], ip()) for _ in range(args.pool))
 
     if args.reset:
-        httpx.post(args.base + "/admin/reset", timeout=30).raise_for_status()
+        key = os.environ.get("ADMIN_KEY") or sys.exit("--reset needs ADMIN_KEY in the environment")
+        httpx.post(args.base + "/admin/reset", headers={"X-Admin-Key": key}, timeout=30).raise_for_status()
     reports = plan(args.reports)
     numbers = list({r["identifier_value"] for r in reports})
 

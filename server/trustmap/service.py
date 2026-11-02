@@ -1,4 +1,4 @@
-"""Business logic behind the API contract (brief Appendix A, SRS sections 2, 5, 6).
+"""Business logic behind the API (SPEC sections 2, 5, 6).
 
 Privacy: reporter_id and ip_prefix are hashed with SERVER_SECRET before they
 touch the database; the note is reduced to a keyed fingerprint and dropped.
@@ -84,7 +84,7 @@ def parse_time(value, field: str) -> float:
 
 def connection_prefix(ip: str | None) -> str | None:
     """The network part of the caller's address (IPv4 /24, IPv6 /48), for reports from our own app,
-    which cannot know it. Same form as the brief's ip_prefix; stored only as a hash, never logged."""
+    which cannot know it. Same form as the ip_prefix field; stored only as a hash, never logged."""
     try:
         addr = ipaddress.ip_address((ip or "").strip())
     except ValueError:

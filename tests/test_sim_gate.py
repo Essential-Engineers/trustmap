@@ -1,4 +1,4 @@
-"""The simulator's regression gate: fakes may not rise, reals may not fall, the brief tier gets no slack."""
+"""The simulator's regression gate: fakes may not rise, reals may not fall, the core tier gets no slack."""
 import argparse
 import importlib.util
 from pathlib import Path
@@ -21,16 +21,16 @@ def row(known, leak=0.0, expect_known=False):
 
 
 def test_gate_passes_when_nothing_is_worse():
-    rows = {"real/campaign/brief": row(99.3, expect_known=True), "fake/bombing/brief": row(0.0)}
+    rows = {"real/campaign/core": row(99.3, expect_known=True), "fake/bombing/core": row(0.0)}
     assert sim.gate(rows, base(**rows), ARGS) == []
 
 
-def test_gate_fails_on_any_brief_tier_leak():
-    worse = sim.gate({"fake/bombing/brief": row(0.0, leak=0.3)}, base(**{"fake/bombing/brief": row(0.0)}), ARGS)
-    assert worse == ["fake/bombing/brief: leak 0.0% -> 0.3%"]
+def test_gate_fails_on_any_core_tier_leak():
+    worse = sim.gate({"fake/bombing/core": row(0.0, leak=0.3)}, base(**{"fake/bombing/core": row(0.0)}), ARGS)
+    assert worse == ["fake/bombing/core: leak 0.0% -> 0.3%"]
 
 
-def test_gate_allows_slack_outside_the_brief_tier():
+def test_gate_allows_slack_outside_the_core_tier():
     old = {"fake/pool_reuse/smart": row(40.0), "real/template_notes/hard": row(61.0, expect_known=True)}
     ok = {"fake/pool_reuse/smart": row(40.9), "real/template_notes/hard": row(60.1, expect_known=True)}
     bad = {"fake/pool_reuse/smart": row(41.5), "real/template_notes/hard": row(59.5, expect_known=True)}

@@ -1,4 +1,4 @@
-"""Display masking (SRS NFR-PR3, brief privacy rule 2).
+"""Display masking (SPEC NFR-PR3).
 
 Identifiers stay hidden until at least 3 distinct people (after trust rules)
 have reported them. Input values must already be normalised.

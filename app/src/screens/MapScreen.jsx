@@ -26,7 +26,7 @@ export default function MapScreen({ area, areas, refresh }) {
     api.alerts(area.pincode).then((d) => setAlerts(d.alerts)).catch(() => {})
   }, [area, scope, refresh])
 
-  // Leaflet map, created once. Each area sits at the brief's point for it, never a reporter's location.
+  // Leaflet map, created once. Each area sits at its official point from data/areas.csv, never a reporter's location.
   useEffect(() => {
     if (!box.current || map.current || !area) return
     map.current = L.map(box.current, { zoomControl: true, attributionControl: true }).setView([area.lat, area.lng], 11)

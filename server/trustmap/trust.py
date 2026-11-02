@@ -1,4 +1,4 @@
-"""Trust rules (SRS section 5). Pure functions: no database access.
+"""Trust rules (SPEC section 5). Pure functions: no database access.
 
 Decides how much each report counts, so report-bombing, fake accounts, spam
 and junk cannot make an identifier KNOWN_SCAM, while real scams (many
@@ -380,7 +380,7 @@ def find_crew(own: dict[str, float], elsewhere: dict[str, dict[str, float]],
     one `window_h` window on each (CopyCatch's time window), and that is at least
     `min_lift` times the overlap chance would give. Chance: each account here lands on D
     with probability (its other numbers) x (accounts on D) / (all reports), so people who
-    report a lot, such as a test tool's pool of a few hundred, are expected to overlap.
+    report a lot, such as a bulk tester's pool of a few hundred, are expected to overlap.
     An account is in the crew when it is part of that on `min_other_numbers` or more numbers.
     """
     c = CFG["lockstep"]

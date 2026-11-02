@@ -1,6 +1,17 @@
-# Caddy gets and renews the HTTPS certificate automatically for $DOMAIN.
+# Caddy gets and renews the HTTPS certificate automatically for $DOMAIN (Let's Encrypt by default).
 # No "log" directive on purpose: access logs would contain query strings (NFR-PR1).
 {$DOMAIN} {
+	# Some older clients and HTTPS-inspecting firewalls reject Let's Encrypt's newer chains. To use
+	# Google Trust Services instead (one-time EAB key, see README "Deploy"), uncomment this block:
+	# tls {
+	# 	key_type rsa2048
+	# 	issuer acme {
+	# 		dir https://dv.acme-v02.api.pki.goog/directory
+	# 		email {$GTS_EMAIL}
+	# 		eab {$GTS_EAB_KEY_ID} {$GTS_EAB_HMAC_KEY}
+	# 	}
+	# 	issuer acme
+	# }
 	encode gzip
 	reverse_proxy app:8000
 }

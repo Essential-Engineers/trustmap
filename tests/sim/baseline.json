@@ -2,18 +2,18 @@
  "n": 300,
  "seed": 11,
  "rows": {
-  "real/campaign/brief": {
+  "real/campaign/core": {
+   "known": 99.7,
+   "leak": 0.0,
+   "expect_known": true
+  },
+  "real/local_wave/core": {
    "known": 100.0,
    "leak": 0.0,
    "expect_known": true
   },
-  "real/local_wave/brief": {
-   "known": 100.0,
-   "leak": 0.0,
-   "expect_known": true
-  },
-  "real/small_3_4/brief": {
-   "known": 99.3,
+  "real/small_3_4/core": {
+   "known": 99.0,
    "leak": 0.0,
    "expect_known": true
   },
@@ -27,7 +27,7 @@
    "leak": 0.0,
    "expect_known": true
   },
-  "fake/bombing/brief": {
+  "fake/bombing/core": {
    "known": 0.0,
    "leak": 0.0,
    "expect_known": false
@@ -37,12 +37,12 @@
    "leak": 5.3,
    "expect_known": false
   },
-  "fake/bombing_evidence/brief": {
+  "fake/bombing_evidence/core": {
    "known": 0.0,
    "leak": 0.0,
    "expect_known": false
   },
-  "fake/wifi_accounts/brief": {
+  "fake/wifi_accounts/core": {
    "known": 0.0,
    "leak": 0.0,
    "expect_known": false
@@ -52,7 +52,7 @@
    "leak": 3.0,
    "expect_known": false
   },
-  "fake/spammer/brief": {
+  "fake/spammer/core": {
    "known": 0.0,
    "leak": 0.0,
    "expect_known": false
@@ -62,7 +62,7 @@
    "leak": 7.3,
    "expect_known": false
   },
-  "fake/combo/brief": {
+  "fake/combo/core": {
    "known": 0.0,
    "leak": 0.0,
    "expect_known": false

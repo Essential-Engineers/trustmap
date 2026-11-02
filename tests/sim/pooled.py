@@ -1,7 +1,7 @@
 """World test as a pooled tester would run it: every genuine report comes from a fixed pool of people.
 
-The brief's test tool "pretends to be hundreds of people". If it reuses a pool of
-reporter ids, the same people turn up on several real numbers by chance. This checks
+A bulk tester that "pretends to be hundreds of people" may reuse a pool of
+reporter ids. Then the same people turn up on several real numbers by chance. This checks
 that crews (FR-T6b) don't fold such chance overlaps, by running each world twice:
 crews off and crews on.
 

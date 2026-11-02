@@ -1,4 +1,4 @@
-# Words that fit each scam type (the brief's 12 types). A note is "on topic" when it mentions
+# Words that fit each scam type (the 12 scam types). A note is "on topic" when it mentions
 # at least one word for the type the reporter picked. Only that yes/no is stored, never the note.
 # Used by the burst detector: a specific, on-topic note (or evidence) marks an independent
 # witness; a detailed story about something else (a bakery order reported as a digital

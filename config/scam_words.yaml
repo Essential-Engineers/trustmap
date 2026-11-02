@@ -1,7 +1,7 @@
 # Words that describe HOW a scam works (who called, what they claimed, what they asked for).
 # A real victim's description almost always contains some; a vague complaint ("they cheated
 # me", "bad shop, never delivered") usually has none. Used only to grade note quality
-# (SRS FR-T3); never to accept or reject a report. Matched as word starts, any case.
+# (SPEC FR-T3); never to accept or reject a report. Matched as word starts, any case.
 # English and Hinglish (Latin script):
 - police
 - polis

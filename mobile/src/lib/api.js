@@ -1,7 +1,6 @@
-// Talks to the TrustMap server (the same live HTTPS server as the website). Address in app.json "extra.apiBase".
-import Constants from 'expo-constants'
-
-const BASE = (Constants.expoConfig?.extra?.apiBase || '').replace(/\/$/, '')
+// Talks to the TrustMap server (the same server that serves the website). Its HTTPS address comes from
+// EXPO_PUBLIC_API_BASE, set in mobile/.env for development and in the eas.json build profile for builds.
+const BASE = (process.env.EXPO_PUBLIC_API_BASE || '').replace(/\/$/, '')
 
 export class ApiError extends Error {
   constructor(status, code) {

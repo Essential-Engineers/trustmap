@@ -1,4 +1,4 @@
-"""Trust rules against the brief's tricks and real-scam patterns (pure functions, no DB)."""
+"""Trust rules against common fake-report tricks and real-scam patterns (pure functions, no DB)."""
 import random
 import uuid
 

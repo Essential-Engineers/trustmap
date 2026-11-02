@@ -1,15 +1,16 @@
-"""Run our own real-looking and fake reports against a live server (SRS 9.1).
+"""Run our own real-looking and fake reports against a live server (docs/SPEC.md section 9.1).
 
 Every run uses fresh random identifiers, so rules can never be tuned to fixed
 numbers. Prints PASS/FAIL per scenario and lookup latency percentiles.
 
-    python tests/scenarios/run_live.py --base https://<server> --reset
-(--reset wipes all reports first; never use it on the judging server after judges load data)
+    python tests/scenarios/run_live.py --base https://<server> [--reset]
+(--reset wipes ALL reports first and needs ADMIN_KEY in the environment; never use it on a server with real data)
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import random
 import statistics
 import sys
@@ -159,7 +160,7 @@ def run(r: Runner) -> None:
     out = r.lookup(num)
     r.check("S16 spread-out bombing not KNOWN", out["verdict"] != "KNOWN_SCAM", out["verdict"])
 
-    # Areas may already hold real reports and alerts (earlier runs, the demo), so these checks compare
+    # Areas may already hold real reports and alerts (earlier runs, real users), so these checks compare
     # before and after: the tricks must add no alert and nothing to the map.
     def area_state(p):
         alerts = r.c.get("/alerts", params={"pincode": p}).json()["alerts"]
@@ -225,6 +226,13 @@ def run(r: Runner) -> None:
     r.check("S12 steady area no spike", not any(a["type"] == "SPIKE" for a in alerts), str(alerts))
 
 
+def admin_headers() -> dict:
+    key = os.environ.get("ADMIN_KEY")
+    if not key:
+        sys.exit("--reset needs ADMIN_KEY in the environment")
+    return {"X-Admin-Key": key}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -233,7 +241,7 @@ def main() -> None:
     args = ap.parse_args()
     r = Runner(args.base)
     if args.reset:
-        r.c.post("/admin/reset").raise_for_status()
+        r.c.post("/admin/reset", headers=admin_headers()).raise_for_status()
     run(r)
     for _ in range(args.latency):
         r.lookup(mobile())

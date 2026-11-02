@@ -5,8 +5,8 @@ detector, re-score, alerts, map) in its own fresh in-memory database, with
 fresh random identifiers. Prints a scorecard per family and tier:
   fakes  -> share wrongly KNOWN_SCAM, share that put anything on alerts/map
   reals  -> share correctly KNOWN_SCAM
-Tier "brief" = the tricks as the brief describes them; "hard" = harder
-variants beyond the brief (useful to know, but don't break real scams for them);
+Tier "core" = the common tricks (empty or copied notes, one Wi-Fi, one spammer); "hard" = harder
+variants (useful to know, but don't break real scams for them);
 "smart" = attackers who know our rules, plus real cases that look like them.
 Every family and tier has its own seed, so adding a family never changes the others.
 
@@ -133,7 +133,7 @@ def bombing(rng, tier):
     p["areas"] = rng.choices(["one", "nearby", "many"], [0.6, 0.25, 0.15])[0]
     styles = ["empty_or_generic", "empty", "generic", "copy", "light_edit", "few_templates",
               "few_templates_edited", "short_varied", "mixed"]
-    p["notes"] = rng.choice(styles) if tier == "brief" else "fabricated"
+    p["notes"] = rng.choice(styles) if tier == "core" else "fabricated"
     p["types"] = rng.choice(["same", "random", "other"])
     p["target"] = rng.choice(["landline", "mobile"])
     p["lag"] = rng.choice(["small", "same_time", "random"])
@@ -168,7 +168,7 @@ def bombing_evidence(rng, tier):
 
 def wifi_accounts(rng, tier):
     p = {"k": rng.randint(5, 40), "window_h": rng.choice([0.5, 2, 8, 23])}
-    p["prefixes"] = 1 if tier == "brief" else rng.randint(2, 4)
+    p["prefixes"] = 1 if tier == "core" else rng.randint(2, 4)
     p["notes"] = rng.choice(["real_like", "empty_or_generic", "copy", "mixed"])
     ips = [rand_ip(rng) for _ in range(p["prefixes"])]
     value, pin, st = mobile(rng), rng.choice(AREAS), rng.choice(TYPES)
@@ -181,7 +181,7 @@ def wifi_accounts(rng, tier):
 
 def spammer(rng, tier):
     p = {"times": rng.randint(6, 20), "ip_changes": rng.random() < 0.5}
-    p["accounts"] = 1 if tier == "brief" else 2
+    p["accounts"] = 1 if tier == "core" else 2
     value, pin, st = mobile(rng), rng.choice(AREAS), rng.choice(TYPES)
     who = ["r_" + uuid.UUID(int=rng.getrandbits(128)).hex[:8] for _ in range(p["accounts"])]
     ip0 = rand_ip(rng)
@@ -331,16 +331,16 @@ def combo(rng, tier):
 
 FAMILIES = {
     # name: (generator, expect_known, tiers)
-    "real/campaign": (lambda rng, t: real_campaign(rng, "campaign"), True, ["brief"]),
-    "real/local_wave": (lambda rng, t: real_campaign(rng, "local_wave"), True, ["brief"]),
-    "real/small_3_4": (lambda rng, t: real_campaign(rng, "small"), True, ["brief"]),
+    "real/campaign": (lambda rng, t: real_campaign(rng, "campaign"), True, ["core"]),
+    "real/local_wave": (lambda rng, t: real_campaign(rng, "local_wave"), True, ["core"]),
+    "real/small_3_4": (lambda rng, t: real_campaign(rng, "small"), True, ["core"]),
     "real/template_notes": (lambda rng, t: real_campaign(rng, "template"), True, ["hard"]),
     "real/empty_heavy": (lambda rng, t: real_campaign(rng, "empty_heavy"), True, ["hard"]),
-    "fake/bombing": (bombing, False, ["brief", "hard"]),
-    "fake/bombing_evidence": (bombing_evidence, False, ["brief"]),
-    "fake/wifi_accounts": (wifi_accounts, False, ["brief", "hard"]),
-    "fake/spammer": (spammer, False, ["brief", "hard"]),
-    "fake/combo": (combo, False, ["brief", "hard"]),
+    "fake/bombing": (bombing, False, ["core", "hard"]),
+    "fake/bombing_evidence": (bombing_evidence, False, ["core"]),
+    "fake/wifi_accounts": (wifi_accounts, False, ["core", "hard"]),
+    "fake/spammer": (spammer, False, ["core", "hard"]),
+    "fake/combo": (combo, False, ["core", "hard"]),
     "real/rotating_gang": (rotating_gang, True, ["smart"]),
     "real/watch_group": (watch_group, True, ["smart"]),
     "fake/smart_bombing": (smart_bombing, False, ["smart"]),
@@ -381,7 +381,7 @@ def run_one(gen, rng, tier):
 
 
 def gate(rows, baseline, args) -> list[str]:
-    """Compare against a stored scorecard. Fakes may not rise, reals may not fall (brief tier: no slack at all)."""
+    """Compare against a stored scorecard. Fakes may not rise, reals may not fall (core tier: no slack at all)."""
     if (baseline["n"], baseline["seed"]) != (args.n, args.seed):
         sys.exit(f"baseline was made with --n {baseline['n']} --seed {baseline['seed']}")
     worse = []
@@ -389,7 +389,7 @@ def gate(rows, baseline, args) -> list[str]:
         old = baseline["rows"].get(key)
         if old is None:
             continue
-        tol = 0 if key.endswith("/brief") else args.tol
+        tol = 0 if key.endswith("/core") else args.tol
         if now["expect_known"] and now["known"] < old["known"] - tol:
             worse.append(f"{key}: caught {old['known']}% -> {now['known']}%")
         if not now["expect_known"]:
@@ -409,7 +409,7 @@ def main() -> None:
                     help="override a trust.yaml threshold for this run, e.g. burst.sameness_share=0.65")
     ap.add_argument("--write-baseline", default="", help="store this scorecard as the gate baseline")
     ap.add_argument("--gate", default="", help="fail (exit 1) if any family is worse than this baseline")
-    ap.add_argument("--tol", type=float, default=1.0, help="gate slack in percentage points (brief tier: 0)")
+    ap.add_argument("--tol", type=float, default=1.0, help="gate slack in percentage points (core tier: 0)")
     args = ap.parse_args()
     for kv in args.set:
         key, val = kv.split("=")

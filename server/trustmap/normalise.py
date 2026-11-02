@@ -1,4 +1,4 @@
-"""Identifier normalisation (SRS FR-N1 to FR-N4).
+"""Identifier normalisation (SPEC FR-N1 to FR-N4).
 
 One standard form per identifier, shared by /reports, /lookup and /challenges.
 Pure functions: no I/O, no network (the public suffix list is the snapshot

@@ -1,5 +1,5 @@
-# Production stack on the VM: app + Caddy (automatic HTTPS).
-# Needs a .env next to this file (never committed) with DOMAIN and SERVER_SECRET.
+# Production stack: app + Caddy (automatic HTTPS).
+# Needs a .env next to this file (never committed); copy .env.example and fill it in.
 services:
   app:
     build: .
@@ -18,6 +18,9 @@ services:
       - "443:443"
     environment:
       - DOMAIN=${DOMAIN}
+      - GTS_EMAIL=${GTS_EMAIL:-}
+      - GTS_EAB_KEY_ID=${GTS_EAB_KEY_ID:-}
+      - GTS_EAB_HMAC_KEY=${GTS_EAB_HMAC_KEY:-}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

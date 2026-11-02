@@ -1,4 +1,4 @@
-"""SQLite storage (SRS section 4).
+"""SQLite storage (SPEC section 4).
 
 Privacy: reporter_id and ip_prefix arrive here already hashed (reporter_h,
 conn_h). Report notes are never stored, only a shingle fingerprint.

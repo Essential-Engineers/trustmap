@@ -53,7 +53,7 @@ export function detectType(raw) {
   return null
 }
 
-// ISO 8601 with the phone's own offset, e.g. 2026-10-27T18:21:04+05:30 (brief Appendix A, rule 1).
+// ISO 8601 with the phone's own offset, e.g. 2026-10-27T18:21:04+05:30 (SPEC API-G2).
 export function isoLocal(date) {
   const pad = (n) => String(Math.floor(Math.abs(n))).padStart(2, '0')
   const off = -date.getTimezoneOffset()

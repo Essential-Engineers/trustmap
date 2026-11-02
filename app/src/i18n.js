@@ -1,11 +1,11 @@
-// English and Hindi. Wording rule (brief privacy rule 3): say "reported", never "scammer" or "fraud".
+// English and Hindi. Wording rule (SPEC NFR-PR4): say "reported", never "scammer" or "fraud".
 import { createContext, useContext } from 'react'
 
 export const SCAM_TYPES = [
   'digital-arrest', 'fake-kyc-link', 'upi-refund-qr', 'investment-group', 'courier-customs', 'job-offer',
   'lottery-prize', 'loan-app-harassment', 'electricity-disconnection', 'fake-customer-care', 'otp-call', 'sextortion',
 ]
-// Values are the brief's exact channel names (Appendix C).
+// Values are the server's exact channel names (SPEC section 2.2).
 export const CHANNELS = ['Phone call', 'SMS or WhatsApp', 'QR code', 'Fake website', 'UPI request', 'Something else']
 
 const en = {

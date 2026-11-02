@@ -1,7 +1,8 @@
-"""Licence verification and enforcement state (SRS FR-L1 to FR-L7).
+"""Licence verification and enforcement state (SPEC FR-L1 to FR-L7). Enforced only when LICENSE_REQUIRED is set.
 
 - Ed25519 signature over the canonical JSON of every field except "signature".
-- Only the public key is in code; the private key stays on a team laptop.
+- Only the public key is in code; the private key stays with whoever issues licences (scripts/make_license.py).
+  LICENSE_PUBLIC_KEY overrides the built-in key, so self-hosters can issue their own.
 - Checked on every request against the current time (not only at start-up).
 - Clock rollback: the server remembers the latest time it has seen and never
   lets time go backwards for expiry purposes.

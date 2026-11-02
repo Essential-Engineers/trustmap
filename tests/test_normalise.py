@@ -1,4 +1,4 @@
-"""FR-N5: table-driven normalisation tests. Cases include every example in the brief."""
+"""FR-N5: table-driven normalisation tests. Cases include every example in docs/SPEC.md section 3."""
 import csv
 from pathlib import Path
 

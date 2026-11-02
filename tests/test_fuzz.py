@@ -1,4 +1,4 @@
-"""Malformed input never causes a server error: every endpoint answers 4xx, never 500 (all scoring rows)."""
+"""Malformed input never causes a server error: every endpoint answers 4xx, never 500 (every endpoint)."""
 import random
 
 from fastapi.testclient import TestClient

@@ -1,4 +1,4 @@
-"""TrustMap server: the judges' API contract (brief Appendix A) plus /license.
+"""TrustMap server: the public API (docs/SPEC.md section 2), dispute review and /license.
 
 Logging rule (NFR-PR1): only method, path without query string, status and
 duration. Uvicorn's access log is disabled at launch (--no-access-log) so
@@ -28,14 +28,20 @@ log = logging.getLogger("trustmap")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 LICENSE_EXEMPT = {"/health", "/license"}
+TRUE = {"1", "true", "yes", "on"}
 WEB_DIR = os.environ.get("WEB_DIR", str(Path(__file__).resolve().parents[2] / "app" / "dist"))
 
 
-def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
+def create_app(db_path: str | None = None, public_key_b64: str | None = None,
                clock=time.time, background: bool = True, admin_key: str | None = None,
-               web_dir: str | None = WEB_DIR) -> FastAPI:
+               web_dir: str | None = WEB_DIR, license_required: bool | None = None) -> FastAPI:
+    """license_required (env LICENSE_REQUIRED, off by default): answer 403 LICENSE_EXPIRED until a
+    valid licence signed with public_key_b64 (env LICENSE_PUBLIC_KEY) is installed."""
     db = Database(db_path or os.environ.get("DB_PATH", "trustmap.db"))
     admin_key = admin_key if admin_key is not None else os.environ.get("ADMIN_KEY", "")
+    if license_required is None:
+        license_required = os.environ.get("LICENSE_REQUIRED", "").strip().lower() in TRUE
+    public_key_b64 = public_key_b64 or os.environ.get("LICENSE_PUBLIC_KEY") or PUBLIC_KEY_B64
     service = Service(db, clock=clock)
     licenses = LicenseManager(db, public_key_b64, clock=clock)
     stop = threading.Event()
@@ -74,7 +80,7 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
 
     @app.middleware("http")
     async def license_gate(request: Request, call_next):
-        if request.method != "OPTIONS" and request.url.path not in LICENSE_EXEMPT \
+        if license_required and request.method != "OPTIONS" and request.url.path not in LICENSE_EXEMPT \
                 and not is_app_file(request) and not licenses.is_valid():
             return JSONResponse({"error": "LICENSE_EXPIRED"}, status_code=403)
         return await call_next(request)
@@ -129,20 +135,21 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
     def alerts(pincode: str | None = None):
         return service.alerts(pincode)
 
-    @app.post("/admin/reset")
-    def reset():
-        return service.reset()
-
     @app.post("/challenges", status_code=201)
     async def challenges(request: Request):
         return service.challenge(await json_body(request))
 
-    # Dispute review (not part of the judges' contract, so it may need a key).
+    # Admin routes need the X-Admin-Key header (env ADMIN_KEY); without a key set they are off.
     def require_admin(request: Request) -> None:
         if not admin_key:
             raise ApiError(503, "ADMIN_DISABLED")
         if not hmac.compare_digest(request.headers.get("x-admin-key", "").encode(), admin_key.encode()):
             raise ApiError(401, "UNAUTHORIZED")
+
+    @app.post("/admin/reset")
+    def reset(request: Request):
+        require_admin(request)
+        return service.reset()
 
     @app.get("/admin/challenges")
     def admin_challenges(request: Request, status: str | None = None):
@@ -156,7 +163,7 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
 
     @app.get("/license")
     def get_license():
-        return licenses.status()
+        return {**licenses.status(), "required": license_required}
 
     @app.post("/license")
     async def post_license(request: Request):
@@ -165,7 +172,7 @@ def create_app(db_path: str | None = None, public_key_b64: str = PUBLIC_KEY_B64,
             licenses.install(body)
         except InvalidLicense:
             return JSONResponse({"error": "INVALID_LICENSE"}, status_code=400)
-        return licenses.status()
+        return {**licenses.status(), "required": license_required}
 
     if web is not None:          # mounted last, so every API route above wins
         app.mount("/", StaticFiles(directory=web, html=True), name="web")

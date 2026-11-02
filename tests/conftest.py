@@ -39,7 +39,8 @@ def clock():
 
 @pytest.fixture
 def client(tmp_path, clock):
-    app = create_app(str(tmp_path / "t.db"), PUB, clock=clock, background=False, admin_key=ADMIN)
+    app = create_app(str(tmp_path / "t.db"), PUB, clock=clock, background=False, admin_key=ADMIN,
+                     license_required=True)
     c = TestClient(app)
     now = dt.datetime.fromtimestamp(clock(), IST)
     assert c.post("/license", json=sign(now + dt.timedelta(days=30))).status_code == 200

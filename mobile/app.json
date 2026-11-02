@@ -8,7 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "org.cyberforge.trustmap",
+      "package": "app.trustmap",
       "adaptiveIcon": {
         "backgroundColor": "#1B5FC1",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -18,7 +18,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "org.cyberforge.trustmap"
+      "bundleIdentifier": "app.trustmap"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -46,7 +46,6 @@
       ]
     ],
     "extra": {
-      "apiBase": "https://trsutmap-cyberforge.centralindia.cloudapp.azure.com",
       "router": {
         "asyncRoutes": {
           "web": true

@@ -30,14 +30,14 @@ dist/
 .idea/
 .DS_Store
 
-# Team-only notes
+# Local notes, editor tooling and working documents
 PROGRESS.md
 DETECTOR-STEPS.md
 GUIDE.md
 guide-img/
-
-# Local only: Claude Code settings, team docs and the organisers' brief
 .claude/
 CLAUDE.md
-docs/
 community_scam_map.pdf
+docs/*
+!docs/SPEC.md
+!docs/DETECTOR.md

@@ -1,4 +1,4 @@
-"""End-to-end against the brief's Appendix A contract (in-process client, fake clock)."""
+"""End-to-end against the API contract in docs/SPEC.md section 2 (in-process client, fake clock)."""
 import datetime as dt
 import random
 import re
@@ -112,7 +112,7 @@ def test_spam_six_times_429_and_one_person(client, clock):
 
 
 def test_tricks_in_quiet_areas_set_off_no_alert(client, clock):
-    """Bonus: fake reports never set off an alert, even where every scam type is new."""
+    """Fake reports never set off an alert, even where every scam type is new."""
     num, who = rand_mobile(), "r_spammer2"
     for i in range(6):                                     # one person six times
         client.post("/reports", json=report(clock, num, minutes_ago=50 - i * 8, reporter=who, note=PERSONAL[i],
@@ -180,7 +180,7 @@ def test_few_reporters_get_hour_rounded_times(client, clock):
     out = lookup(client, num)
     assert out["last_seen"].endswith(":00:00+05:30") and out["first_seen"] == out["last_seen"]
     assert all(e["occurred_at"].endswith(":00:00+05:30") for e in out["evidence"])
-    for i in range(1, 4):                  # 3+ independent people: exact times, as in the brief's example
+    for i in range(1, 4):                  # 3+ independent people: exact times
         client.post("/reports", json=report(clock, num, minutes_ago=37 + i * 7, note=PERSONAL[i],
                                             pincode=["400050", "110016", "500081"][i - 1]))
     out = lookup(client, num)
@@ -256,8 +256,20 @@ def test_spike_and_new_type(client, clock):
 def test_reset(client, clock):
     num = rand_mobile()
     client.post("/reports", json=report(clock, num))
-    assert client.post("/admin/reset").status_code == 200
+    assert client.post("/admin/reset").status_code == 401
+    assert client.post("/admin/reset", headers={"X-Admin-Key": "wrong"}).status_code == 401
+    assert lookup(client, num)["report_count"] == 1
+    assert client.post("/admin/reset", headers={"X-Admin-Key": ADMIN}).status_code == 200
     assert lookup(client, num)["verdict"] == "NO_REPORTS"
+
+
+def test_licence_off_by_default(tmp_path, clock):
+    from fastapi.testclient import TestClient
+    from conftest import PUB
+    from trustmap.main import create_app
+    c = TestClient(create_app(str(tmp_path / "o.db"), PUB, clock=clock, background=False))
+    assert c.get("/lookup", params={"type": "phone", "value": "1930"}).status_code == 200
+    assert c.get("/license").json()["required"] is False
 
 
 def test_licence_expiry_and_renewal_keeps_data(client, clock):
@@ -447,7 +459,7 @@ def test_dispute_on_unreported_number_and_reset(client, clock):
     out = lookup(client, num)
     assert out["verdict"] == "NO_REPORTS" and out["challenged"] is True
     assert [w["code"] for w in out["why"]] == ["NO_REPORTS", "UNDER_REVIEW"]
-    client.post("/admin/reset")
+    client.post("/admin/reset", headers=ADMIN_H)
     assert "dispute" not in lookup(client, num) and dispute(client, num).status_code == 201
 
 
@@ -484,7 +496,8 @@ def test_app_files_load_when_licence_expired(tmp_path, clock):
     (web / "assets").mkdir(parents=True)
     (web / "index.html").write_text("<html>app</html>")
     (web / "assets" / "app.js").write_text("1")
-    c = TestClient(create_app(str(tmp_path / "w.db"), PUB, clock=clock, background=False, web_dir=str(web)))
+    c = TestClient(create_app(str(tmp_path / "w.db"), PUB, clock=clock, background=False, web_dir=str(web),
+                              license_required=True))
     assert c.get("/").text == "<html>app</html>" and c.get("/assets/app.js").status_code == 200
     assert c.get("/lookup", params={"type": "phone", "value": "1930"}).json() == {"error": "LICENSE_EXPIRED"}
     assert c.get("/areas").status_code == 403

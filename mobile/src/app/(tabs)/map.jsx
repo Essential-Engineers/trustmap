@@ -1,8 +1,7 @@
 // Map: last 7 days by area, map first. The map fills the screen; each area is a tag with its count and name,
-// placed at the brief's point for that area, never a reporter's location. A bottom sheet carries the total,
+// placed at the official point for that area (data/areas.csv), never a reporter's location. A bottom sheet carries the total,
 // alerts, the main scam type and the area list, so the same information is there without the map.
 // Base map: OpenFreeMap (free, no key) drawn by MapLibre inside a WebView, tinted to the app's blue.
-import Constants from 'expo-constants'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutAnimation, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -143,7 +142,7 @@ export default function MapTab() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#EEF2FA' }}>
-      <WebView key={`${lang}-${tries}`} ref={web} originWhitelist={['*']} source={{ html, baseUrl: Constants.expoConfig?.extra?.apiBase }}
+      <WebView key={`${lang}-${tries}`} ref={web} originWhitelist={['*']} source={{ html, baseUrl: process.env.EXPO_PUBLIC_API_BASE }}
         style={{ flex: 1, backgroundColor: '#EEF2FA' }} onMessage={onMessage} onLoadEnd={() => setLoaded((n) => n + 1)}
         setSupportMultipleWindows={false} overScrollMode="never" />
 

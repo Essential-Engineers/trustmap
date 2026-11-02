@@ -1,5 +1,5 @@
-// Talks to the TrustMap server. Same origin when served by our server;
-// VITE_API_BASE (e.g. https://<server>) for the Android build.
+// Talks to the TrustMap server. Same origin when served by the TrustMap server;
+// set VITE_API_BASE (e.g. https://<server>) at build time to host the website elsewhere.
 const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
 
 export class ApiError extends Error {

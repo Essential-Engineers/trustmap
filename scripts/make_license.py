@@ -1,11 +1,12 @@
-"""Create the licence keypair and sign licence files (SRS FR-L1, FR-L2).
+"""Create the licence keypair and sign licence files (SPEC FR-L1, FR-L2).
 
-The private key lives outside the repo at ~/.trustmap/license_ed25519.key.
-Never copy it into the project folder.
+Only needed when the server runs with LICENSE_REQUIRED=1. The private key lives
+outside the repo at ~/.trustmap/license_ed25519.key; never copy it into the project.
+Give the server the printed public key as LICENSE_PUBLIC_KEY.
 
     python scripts/make_license.py init                      # once: create keypair, print public key
-    python scripts/make_license.py sign --licensee "Demo Bank" --minutes 5 -o demo-5min.json
-    python scripts/make_license.py sign --licensee "Demo Bank" --days 30  -o demo-long.json
+    python scripts/make_license.py sign --licensee "Demo Bank" --minutes 5 -o short.json
+    python scripts/make_license.py sign --licensee "Demo Bank" --days 30  -o licence.json
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ def cmd_init(_args) -> None:
     with os.fdopen(fd, "wb") as fh:
         fh.write(bytes(key))
     print("private key written to", KEY_PATH)
-    print("PUBLIC_KEY_B64 =", base64.b64encode(bytes(key.verify_key)).decode())
+    print("LICENSE_PUBLIC_KEY=" + base64.b64encode(bytes(key.verify_key)).decode())
 
 
 def cmd_sign(args) -> None:

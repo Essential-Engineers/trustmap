@@ -1,4 +1,4 @@
-"""NFR-PR3: masking formats from the brief."""
+"""NFR-PR3: masking formats (docs/SPEC.md section 8.2)."""
 import pytest
 
 from trustmap.mask import display_value, mask

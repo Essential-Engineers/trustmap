@@ -1,4 +1,4 @@
-"""World test: everything in ONE server at once, like judging day.
+"""World test: everything in ONE server at once, like a busy production week.
 
 Builds 30 days of normal background reports in every area, real campaigns,
 spike and new-type areas, and all the tricks; loads them into one database
@@ -50,7 +50,7 @@ def build(rng: random.Random):
         for k in range(rng.randint(1, 3)):
             v = mobile(rng)
             st = rng.choice(usual[a])
-            victims = rng.randint(6, 10) if k == 0 else rng.randint(3, 8)   # the brief's SPIKE needs 5+
+            victims = rng.randint(6, 10) if k == 0 else rng.randint(3, 8)   # SPIKE needs 5+
             for t in sorted(NOW - rng.uniform(600, 20 * 3600) for _ in range(victims)):
                 reals.append((v, make(rng, v, t, rng.uniform(300, 3600), real_note(st, rng), a, st, "Phone call")))
 
@@ -73,7 +73,7 @@ def build(rng: random.Random):
     friends = ["r_friend_" + str(i) for i in range(30)]
     for gen, n in [(bombing, 10), (wifi_accounts, 10), (spammer, 10)]:
         for _ in range(n):
-            v, reps, _ = gen(rng, "brief")
+            v, reps, _ = gen(rng, "core")
             for r in reps:
                 if r["pincode"] in spike_areas + newtype_areas:
                     r["pincode"] = rng.choice(rest)

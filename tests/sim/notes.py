@@ -2,8 +2,8 @@
 
 Real notes are assembled from many small fragments in random order, in English,
 Hinglish or Hindi, so two victims of the same scam share topic words but not
-whole phrases (like real people). Fake notes cover the styles the brief warns
-about (empty, generic, copy-paste) plus harder ones (light edits, a few
+whole phrases (like real people). Fake notes cover the common bombing styles
+ (empty, generic, copy-paste) plus harder ones (light edits, a few
 templates, short varied complaints, fabricated stories).
 """
 from __future__ import annotations

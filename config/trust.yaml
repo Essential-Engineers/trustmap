@@ -1,4 +1,4 @@
-# Trust rule thresholds (SRS section 5). Explained in the README.
+# Trust rule thresholds (SPEC section 5). Explained in the README.
 rate_limits:
   same_reporter_same_identifier_per_24h: 2   # 2nd is merged, 3rd+ gets 429
   same_reporter_any_identifier_per_hour: 20
@@ -8,8 +8,6 @@ grouping:
   same_connection_window_h: 24     # same ip_prefix within this window = one person
   copy_paste_jaccard: 0.8          # near-identical notes = one voice
   personal_copy_jaccard: 0.95      # two notes that both describe the claimed scam: this alike = one voice
-  # A group behind 3+ accounts (shared Wi-Fi or shared words) is a ring. All rings on one
-  # identifier fold into one coordinated actor, kept off the map, alerts and evidence.
   ring_min_accounts: 3
 
 note_quality:                      # multiplier q
@@ -43,8 +41,6 @@ burst:                             # judged per account (each reporter's first r
   same_moment_min: 10              # occurred_at within this many minutes of the median
   same_moment_share: 0.6
   min_points: 2.5
-  # Spread-out bombing: many accounts, nearly all without own words, flagged even
-  # without a fast wave or a single area. Real victims write in their own words.
   mass_min_accounts: 10
   mass_share: 0.8
   mass_mean_jaccard: 0.6
@@ -55,15 +51,13 @@ burst:                             # judged per account (each reporter's first r
   evidence_is_independent: false   # a claimed screenshot or loss is a tick box: it doesn't stop an account folding
   evidence_share: 0.5              # "no evidence" point: fewer than this share of accounts claim a screenshot or loss
 
-# Crews across numbers (the GSRank / CopyCatch idea): accounts that keep reporting the
-# same numbers together are one actor, even when each wave looks clean on its own.
+
 lockstep:
-  enabled: true                  # one-line off switch (e.g. if the test tool reuses a small pool of people)
+  enabled: true                  # one-line off switch (e.g. if a bulk tester reuses a small pool of people)
   min_together: 3                # accounts from this number that also reported another number together
   min_other_numbers: 1           # ... on at least this many other numbers (independent victims rarely do)
   window_h: 12                   # ... and reported each of the two numbers within this many hours of each other
-  min_lift: 3                    # ... and at least this many times the overlap chance would give
-                                 #     (from how many numbers each account reports; see trust.find_crew)
+  min_lift: 3                    # ... and at least this many times the overlap chance would give(from how many numbers each account reports; see trust.find_crew)
 
 known_scam:
   min_groups: 3
@@ -75,18 +69,17 @@ evidence_items: 10
 privacy:
   exact_times_from_reporters: 3   # fewer independent reporters: lookup times are rounded down to the hour
 
-# Disputes (POST /challenges). Under review = never KNOWN_SCAM (brief A.7); the review ends.
 disputes:
   review_days: 7                 # undecided reviews expire and the normal verdict returns
   contested_new_reporters: 3     # this many new independent reporters after filing = contested
 
-# Alerts follow the brief exactly (Appendix A.5), on counted (trusted) reports only.
+
 alerts:
   spike_min_count: 5
   spike_factor: 2.0
   spike_baseline_days: 7
   new_type_lookback_days: 30
-  new_type_min_reports: 1       # brief says one report of a new type; raise to 2 if organisers allow
+  new_type_min_reports: 1       # one report of a new type is enough; raise to 2 for fewer, surer alerts
 
 time:
   future_tolerance_s: 600       # occurred_at may be at most 10 min ahead of the server clock

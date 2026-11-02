@@ -1,9 +1,9 @@
-"""Three-run demo for the pitch and video: fake reports stopped, a real scam confirmed, a verified number safe.
+"""Three-part walkthrough: fake reports stopped, a real scam confirmed, a verified number safe.
 
 Uses fresh random numbers every run and only the public API (no reset, no admin key), so it is
-safe on the live server. Prints what a viewer needs to see: verdict, people counted, masking, why.
+safe on a server with real data, though it does add reports. Prints verdict, people counted, masking, why.
 
-    python scripts/demo.py --base https://trsutmap-cyberforge.centralindia.cloudapp.azure.com
+    python scripts/demo.py --base http://localhost:8000
 """
 from __future__ import annotations
 
@@ -64,11 +64,12 @@ def main() -> None:
     ap.add_argument("--base", required=True)
     args = ap.parse_args()
     c = httpx.Client(base_url=args.base, timeout=15)
-    if c.get("/license").json().get("status") != "valid":
+    lic = c.get("/license").json()
+    if lic.get("required") and lic.get("status") != "valid":
         raise SystemExit("licence is not valid on this server")
     results = []
 
-    # 1. The brief's trick: 40 friends of a rival bomb a real bakery in one area, within 2 hours.
+    # 1. Review bombing: 40 friends of a rival bomb a real bakery in one area, within 2 hours.
     bakery = f"+91 80 {random.randint(2000, 9999)} {random.randint(1000, 9999)}"
     alerts_in = lambda p: c.get("/alerts", params={"pincode": p}).json()["alerts"]  # noqa: E731
     quiet = [p for p in AREAS if not alerts_in(p)]                    # earlier real reports may alert elsewhere
